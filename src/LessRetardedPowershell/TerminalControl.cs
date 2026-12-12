@@ -343,7 +343,8 @@ public sealed class TerminalControl : Control
     {
         ComputeGridSize();
         LogDiag("session-start cols=" + _cols + " rows=" + _rows
-            + " client=" + ClientSize.Width + "x" + ClientSize.Height);
+            + " client=" + ClientSize.Width + "x" + ClientSize.Height
+            + " conpty-host=" + ConPtySession.ConPtyHost);
         try
         {
             _session.Start(ShellCommand, (short)_cols, (short)_rows);

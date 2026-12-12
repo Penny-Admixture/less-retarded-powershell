@@ -85,7 +85,7 @@ internal sealed class ConPtySession : IDisposable
     private static extern bool SetHandleInformation(IntPtr hObject, int dwMask, int dwFlags);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern int CreatePseudoConsole(
+    private static extern int CreatePseudoConsoleKernel32(
         Coord size,
         IntPtr hInput,
         IntPtr hOutput,
@@ -93,10 +93,90 @@ internal sealed class ConPtySession : IDisposable
         out IntPtr phPC);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern int ClosePseudoConsole(IntPtr hPC);
+    private static extern int ClosePseudoConsoleKernel32(IntPtr hPC);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern int ResizePseudoConsole(IntPtr hPC, Coord size);
+    private static extern int ResizePseudoConsoleKernel32(IntPtr hPC, Coord size);
+
+    // Bundled ConPTY host (WezTerm route). The app loads conpty.dll
+    // from beside the exe and resolves the three ConPTY entry points
+    // from it, so the pseudoconsole is served by the bundled
+    // OpenConsole.exe instead of the inbox conhost.exe. Falls back to
+    // the kernel32 imports above when the bundled DLL is absent.
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int CreatePseudoConsoleDelegate(
+        Coord size, IntPtr hInput, IntPtr hOutput, int dwFlags, out IntPtr phPC);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int ClosePseudoConsoleDelegate(IntPtr hPC);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int ResizePseudoConsoleDelegate(IntPtr hPC, Coord size);
+
+    private static CreatePseudoConsoleDelegate? _createBundled;
+    private static ClosePseudoConsoleDelegate? _closeBundled;
+    private static ResizePseudoConsoleDelegate? _resizeBundled;
+    private static IntPtr _bundledLibrary = IntPtr.Zero;
+    private static bool _conPtyResolved;
+    private static bool _conPtyBundled;
+
+    /// <summary>Which console host serves the pseudoconsole.</summary>
+    public static string ConPtyHost => _conPtyBundled
+        ? "bundled-conpty.dll (OpenConsole.exe)"
+        : "kernel32 (inbox conhost)";
+
+    private static void ResolveConPty()
+    {
+        if (_conPtyResolved)
+            return;
+        _conPtyResolved = true;
+        try
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, "conpty.dll");
+            if (!File.Exists(path))
+                return;
+            IntPtr lib = NativeLibrary.Load(path);
+            IntPtr create = NativeLibrary.GetExport(lib, "CreatePseudoConsole");
+            IntPtr close = NativeLibrary.GetExport(lib, "ClosePseudoConsole");
+            IntPtr resize = NativeLibrary.GetExport(lib, "ResizePseudoConsole");
+            _createBundled = Marshal.GetDelegateForFunctionPointer<CreatePseudoConsoleDelegate>(create);
+            _closeBundled = Marshal.GetDelegateForFunctionPointer<ClosePseudoConsoleDelegate>(close);
+            _resizeBundled = Marshal.GetDelegateForFunctionPointer<ResizePseudoConsoleDelegate>(resize);
+            _bundledLibrary = lib;
+            _conPtyBundled = true;
+        }
+        catch
+        {
+            // Bundled host unavailable; fall back to the inbox conhost.
+            _createBundled = null;
+            _closeBundled = null;
+            _resizeBundled = null;
+            _bundledLibrary = IntPtr.Zero;
+            _conPtyBundled = false;
+        }
+    }
+
+    private static int CreatePseudoConsole(
+        Coord size, IntPtr hInput, IntPtr hOutput, int dwFlags, out IntPtr phPC)
+    {
+        if (_createBundled != null)
+            return _createBundled(size, hInput, hOutput, dwFlags, out phPC);
+        return CreatePseudoConsoleKernel32(size, hInput, hOutput, dwFlags, out phPC);
+    }
+
+    private static int ClosePseudoConsole(IntPtr hPC)
+    {
+        if (_closeBundled != null)
+            return _closeBundled(hPC);
+        return ClosePseudoConsoleKernel32(hPC);
+    }
+
+    private static int ResizePseudoConsole(IntPtr hPC, Coord size)
+    {
+        if (_resizeBundled != null)
+            return _resizeBundled(hPC, size);
+        return ResizePseudoConsoleKernel32(hPC, size);
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool InitializeProcThreadAttributeList(
@@ -149,6 +229,10 @@ internal sealed class ConPtySession : IDisposable
 
     public void Start(string commandLine, short cols, short rows)
     {
+        // Pick the console host first: bundled conpty.dll when it sits
+        // beside the exe, inbox conhost otherwise.
+        ResolveConPty();
+
         var sa = new SecurityAttributes
         {
             Length = Marshal.SizeOf<SecurityAttributes>(),
