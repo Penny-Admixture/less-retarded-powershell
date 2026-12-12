@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U1-bundled test tool DONE (bundled mode); shipping to PC + headless run next",
+  "current_unit": "U1-bundled test DONE - bundled host DISPROVEN; app staging in progress",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,7 +27,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T08:55:00-05:00",
+  "last_updated": "2026-12-12T09:05:00-05:00",
   "local_commit": "913700f",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -45,7 +45,7 @@
   "remote_push_sha": "ba177ddf640724e00ee3ee6df27af84a6745f598",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
-  "status": "U1-bundled code built + pushed (ce81766 -> d75d81d8). New exe 203386 B NOT yet staged on PC; staged exe is still the pwsh-first 201338 B build. Headless bundled-ConPTY test next; stage after the test.",
+  "status": "U1-bundled test DISPROVES the fix: bundled host fails identically to inbox. App staging in progress; staged build will show the same no-prompt symptom (plus dialog suppression).",
   "units": [
     {
       "commit": "d7db8cb",
@@ -94,6 +94,12 @@
       "name": "MsConPtyTest bundled mode + SetErrorMode first",
       "status": "done",
       "verified": "dotnet build 0 errors 0 warnings; dotnet publish MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9 (was 164302 B); UTF-16 strings prove bundled mode present (MARKER_BUNDLED, BUNDLED-DLL, CONPTY-HOST). New 'bundled' arg loads conpty.dll from beside the exe via NativeLibrary.Load, refuses to fall back (exit 2 if missing, so the test cannot silently re-test the inbox host). SetErrorMode SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX is the first call in Main, inherited by ConPTY children. Local 913700f, remote ba177ddf."
+    },
+    {
+      "id": "U1-bundled-test-run",
+      "name": "headless bundled-ConPTY test on PC (2 runs)",
+      "status": "done_fix_disproven",
+      "verified": "Run 1 ~09:01 EST + run 2 ~09:02 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok, pwsh child started, zero bytes after 5s and after MARKER_BUNDLED write, child crashed 0xC0000005 both runs. Record test/ConPtyTest/PC-RUN-BUNDLED-CONPTY-20261212.md. Fix DISPROVEN, not verified."
     }
   ],
   "pwsh_switch": {
@@ -105,5 +111,15 @@
     "sha256_mstest": "bba5681799e382187f7849bac3da73fb4966097cc35f22c833e32164df5a839b",
     "status": "built on VM, PUSHED to remote main 9c88b5c1, STAGED on PC 08:34 EST (201338 B, sha256 b49a4667 exact match). HEADLESS TEST DISPROVES THE FIX: MsConPtyTest pwsh run 1 zero bytes + child crashed 0xC0000005, run 2 zero bytes + child alive (STILL_ACTIVE). pwsh.exe 7.5.4 at C:\\Program Files\\PowerShell\\7\\pwsh.exe (295456 B) confirmed on PC.",
     "verdict": "DISPROVEN Dec 12 ~08:37-08:38 EST. Child shell is not the variable; the console host is. WezTerm OpenConsole works; inbox conhost fails for all three shells. Record: test/ConPtyTest/PC-RUN-MS-SAMPLE-PWSH-20261212.md. Remaining: O1 update/rollback, O2 AMSI test, O4 MS report, O5 sfc/DISM, O6 ProcMon, or pipe-fallback mode — all need Penny’s word."
+  },
+  "bundled_conpty_test": {
+    "authorized": "Penny Dec 12 ~08:47 EST (Bundle WezTerm's ConPTY fix)",
+    "build": "MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9; bundled mode loads conpty.dll from beside the exe, refuses to run if missing (exit 2); SetErrorMode SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX first in Main.",
+    "files_on_pc": "C:\\Users\\llm_development\\conpty-test-ms\\: MsConPtyTest.exe 166350 B sha256-verified; conpty.dll 119608 B sha256 e971856f, Authenticode Valid; OpenConsole.exe 1089336 B sha256 b17e48b0, Authenticode Valid.",
+    "record": "test/ConPtyTest/PC-RUN-BUNDLED-CONPTY-20261212.md",
+    "run1": "~09:01 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok hPC=46682032, child pid 4728, AFTER-5S bytes=0, AFTER-WRITE bytes=0, child exit 3221225794 (0xC0000005).",
+    "run2": "~09:02 EST: identical — child pid 49360, zero bytes both checks, exit 3221225794 (0xC0000005).",
+    "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either — inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run — SetErrorMode suppression worked.",
+    "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done."
   }
 }
