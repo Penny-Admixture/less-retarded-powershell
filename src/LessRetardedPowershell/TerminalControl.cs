@@ -11,10 +11,11 @@ using System.Windows.Forms;
 namespace LessRetardedPowershell;
 
 /// <summary>
-/// A terminal grid control: renders ConPTY output, keeps an unbounded
-/// scrollback, logs the full transcript, and implements Penny's selection
-/// and mouse rules. All screen state lives on the UI thread; the ConPTY
-/// reader thread only marshals decoded text in via BeginInvoke.
+/// A terminal grid control: renders pipe-mode shell output, keeps an
+/// unbounded scrollback, logs the full transcript, and implements
+/// Penny's selection and mouse rules. All screen state lives on the UI
+/// thread; the reader thread only marshals decoded text in via
+/// BeginInvoke.
 ///
 /// Look (Penny, Dec 12 2026): the ghost / clear-electronics house style.
 /// The terminal text area paints a dark wash so text stays readable over
@@ -81,13 +82,19 @@ public sealed class TerminalControl : Control
     // Shell selection: PowerShell 7 (pwsh.exe) is the default. The inbox
     // PowerShell 5.1 path is broken under ConPTY on Windows 11 26H2
     // (0xc0000142 at child startup / zero bytes from the child), while
-    // pwsh.exe under ConPTY works (WezTerm proves the path). Fall back
-    // to 5.1 only when pwsh.exe is not on the machine.
+    // Pipe mode (Unit 3): the shell is spawned with stdin/stdout/stderr
+    // on anonymous pipes (PipeSession) — ConPTY is dead on this PC for
+    // every shell and every host. The shell prints its own prompt with
+    // the cwd and echoes input lines, so the app must NOT print its own
+    // prompt or echo on top of the shell's. pwsh.exe first (WezTerm
+    // proves the path works); fall back to 5.1 only when pwsh is absent.
+    // Prompt: force ANSI rendering and pin the prompt format so the app
+    // can recognise it ("PS <path>> ").
     private static readonly string ShellCommand = ResolveShellCommand();
 
     private static string ResolveShellCommand()
     {
-        const string args = " -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+        const string args = " -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"";
         if (FindOnPath("pwsh.exe") != null)
             return "pwsh.exe" + args;
         return "powershell.exe" + args;
@@ -120,7 +127,7 @@ public sealed class TerminalControl : Control
     }
     private const int ScrollbarWidth = 12;
 
-    private readonly ConPtySession _session = new ConPtySession();
+    private readonly PipeSession _session = new PipeSession();
     private readonly List<Line> _scrollback = new List<Line>();
     private readonly List<Line> _screen = new List<Line>();
     private readonly ContextMenuStrip _menu = new ContextMenuStrip();
@@ -140,6 +147,35 @@ public sealed class TerminalControl : Control
     private bool _exited;
     private int _exitCode;
     private bool _firstOutputLogged;
+
+    // Input line the user is composing. The shell does NOT edit the
+    // line in pipe mode (its reader takes every byte literally — the
+    // probe proved backspace and Up arrow arrive as literal bytes),
+    // so the app buffers the line, echoes it locally, and sends the
+    // completed line on Enter.
+    private readonly StringBuilder _inputLine = new StringBuilder();
+    private int _inputCursor;
+    private int _inputStartDocRow;
+    private int _inputStartCol;
+    private bool _atPrompt;
+    private bool _inputActive;
+    private readonly List<string> _history = new List<string>();
+    private int _historyIndex = -1;
+    private string _historySaved = string.Empty;
+
+    // Echo suppression. The shell echoes exactly what was sent (probe
+    // proved per-byte echo), so the app strips the exact sent bytes
+    // from the front of the incoming stream — otherwise every
+    // submitted line would print twice (local echo + shell echo).
+    private string _echoExpected = string.Empty;
+    private int _echoMatched;
+
+    // Break escalation. The Ctrl-C console event was PROVEN to be sent
+    // but unproven to interrupt (probe: no new prompt in 4 s). If no
+    // output arrives within 2.5 s of the event, the app escalates to
+    // kill-and-respawn and says so on screen.
+    private bool _breakPending;
+    private readonly System.Windows.Forms.Timer _breakTimer;
 
     // SGR state.
     private int _fgIndex = -1;
@@ -201,6 +237,13 @@ public sealed class TerminalControl : Control
 
         _font = PickMonoFont();
         GhostMenus.Apply(_menu);
+
+        // Break escalation timer: if the shell produces no output within
+        // 2.5 s of a Ctrl-C event, the event did not interrupt it and
+        // the app escalates to kill-and-respawn.
+        _breakTimer = new System.Windows.Forms.Timer();
+        _breakTimer.Interval = 2500;
+        _breakTimer.Tick += (s, e) => OnBreakTimeout();
 
         // Per-tab log: one file per session, named with the session start
         // date-time. The app never deletes or rotates these logs.
@@ -344,7 +387,7 @@ public sealed class TerminalControl : Control
         ComputeGridSize();
         LogDiag("session-start cols=" + _cols + " rows=" + _rows
             + " client=" + ClientSize.Width + "x" + ClientSize.Height
-            + " conpty-host=" + ConPtySession.ConPtyHost);
+            + " session-kind=" + PipeSession.SessionKind);
         try
         {
             _session.Start(ShellCommand, (short)_cols, (short)_rows);
@@ -365,55 +408,68 @@ public sealed class TerminalControl : Control
     {
         LogDiag("reader-started");
         var buffer = new byte[4096];
-        var decoder = Encoding.UTF8.GetDecoder();
         var chars = new char[4096];
-        try
+        while (true)
         {
-            while (true)
+            PipeSession session = _session;
+            int generation = session.Generation;
+            var decoder = Encoding.UTF8.GetDecoder();
+            try
             {
-                int read = _session.OutputStream.Read(buffer, 0, buffer.Length);
-                if (read <= 0)
+                while (true)
                 {
-                    LogDiag("reader-pipe-closed read=" + read);
-                    break;
-                }
-                int count = decoder.GetChars(buffer, 0, read, chars, 0, false);
-                if (count <= 0)
-                    continue;
-                string text = new string(chars, 0, count);
-                if (IsDisposed || !IsHandleCreated)
-                {
-                    LogDiag("reader-abort disposed-or-no-handle");
-                    return;
-                }
-                try
-                {
-                    BeginInvoke(new Action<string>(AppendText), text);
-                }
-                catch (Exception ex)
-                {
-                    LogDiag("reader-begininvoke-failed: " + ex.Message);
-                    return;
+                    int read = session.OutputStream.Read(buffer, 0, buffer.Length);
+                    if (read <= 0)
+                    {
+                        LogDiag("reader-pipe-closed read=" + read);
+                        break;
+                    }
+                    int count = decoder.GetChars(buffer, 0, read, chars, 0, false);
+                    if (count <= 0)
+                        continue;
+                    string text = new string(chars, 0, count);
+                    if (IsDisposed || !IsHandleCreated)
+                    {
+                        LogDiag("reader-abort disposed-or-no-handle");
+                        return;
+                    }
+                    try
+                    {
+                        BeginInvoke(new Action<string>(AppendText), text);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogDiag("reader-begininvoke-failed: " + ex.Message);
+                        return;
+                    }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            LogDiag("reader-exception: " + ex.GetType().Name + " " + ex.Message);
-        }
-        finally
-        {
-            LogDiag("reader-exiting");
-            if (!IsDisposed && IsHandleCreated)
+            catch (Exception ex)
             {
-                try
-                {
-                    BeginInvoke(new Action(OnProcessExited));
-                }
-                catch (Exception ex)
-                {
-                    LogDiag("reader-exit-begininvoke-failed: " + ex.Message);
-                }
+                LogDiag("reader-exception: " + ex.GetType().Name + " " + ex.Message);
+            }
+
+            // The stream ended. If the session respawned (a new
+            // generation), the shell was restarted after a break and the
+            // reader keeps reading from the new stream. Otherwise the
+            // process really exited.
+            if (session.Generation != generation || _session != session)
+            {
+                LogDiag("reader-respawned generation=" + _session.Generation);
+                continue;
+            }
+            break;
+        }
+        LogDiag("reader-exiting");
+        if (!IsDisposed && IsHandleCreated)
+        {
+            try
+            {
+                BeginInvoke(new Action(OnProcessExited));
+            }
+            catch (Exception ex)
+            {
+                LogDiag("reader-exit-begininvoke-failed: " + ex.Message);
             }
         }
     }
@@ -515,6 +571,18 @@ public sealed class TerminalControl : Control
 
     private void AppendText(string text)
     {
+        // Echo suppression: the shell echoes exactly what was sent, so
+        // strip the expected echo from the front of the incoming stream
+        // before rendering. If the incoming text does not match the
+        // expected echo, StripEcho gives up and returns the text whole —
+        // output must never be lost because the echo did not match.
+        if (_echoExpected.Length > _echoMatched)
+        {
+            text = StripEcho(text);
+            if (text.Length == 0)
+                return;
+        }
+
         if (!_firstOutputLogged)
         {
             _firstOutputLogged = true;
@@ -525,7 +593,371 @@ public sealed class TerminalControl : Control
         }
         foreach (char c in text)
             FeedChar(c);
+
+        // Any real output after a break means the shell responded to
+        // the Ctrl-C event — cancel the kill-and-respawn escalation.
+        if (_breakPending)
+        {
+            _breakPending = false;
+            _breakTimer.Stop();
+        }
+
+        DetectPrompt();
         AfterOutputChanged();
+    }
+
+    /// <summary>
+    /// Strip the expected shell echo from the front of incoming text.
+    /// Returns the remaining text (possibly empty if the whole chunk
+    /// was echo). On a mismatch, clears the expectation and returns the
+    /// text unchanged.
+    /// </summary>
+    private string StripEcho(string text)
+    {
+        int n = 0;
+        while (n < text.Length && _echoMatched + n < _echoExpected.Length
+            && text[n] == _echoExpected[_echoMatched + n])
+        {
+            n++;
+        }
+        if (n == 0)
+        {
+            _echoExpected = string.Empty;
+            _echoMatched = 0;
+            return text;
+        }
+        _echoMatched += n;
+        if (_echoMatched >= _echoExpected.Length)
+        {
+            _echoExpected = string.Empty;
+            _echoMatched = 0;
+        }
+        return text.Substring(n);
+    }
+
+    /// <summary>
+    /// Detect the shell prompt ("PS &lt;path&gt;&gt; ") at the end of the
+    /// current line and record where an input line starts. Only when
+    /// no input is in progress — while the user is typing, output that
+    /// arrives must not move the recorded start.
+    /// </summary>
+    private void DetectPrompt()
+    {
+        if (_inputActive || _cursorRow < 0 || _cursorRow >= _screen.Count)
+            return;
+        Line line = _screen[_cursorRow];
+        if (line.Cells.Count < 2)
+            return;
+        if (!line.Text.StartsWith("PS ", StringComparison.Ordinal))
+            return;
+        if (line.Cells[line.Cells.Count - 2].Ch != '>')
+            return;
+        if (line.Cells[line.Cells.Count - 1].Ch != ' ')
+            return;
+        _atPrompt = true;
+        _inputStartDocRow = _scrollback.Count + _cursorRow;
+        _inputStartCol = _cursorCol;
+        if (_inputLine.Length > 0)
+            EchoBufferedInput();
+    }
+
+    // ---------- input line (pipe mode local editing) ----------
+
+    // The input line lives in document coordinates so scrolling does
+    // not move it. Single-row assumption: echo, erase and edit operate
+    // on the input start's row only. The window is ~400 columns wide,
+    // so a wrapped input line is an edge case — a wrapped line is
+    // still sent correctly, only its on-screen edit is imperfect.
+
+    private int InputScreenRow()
+    {
+        return _inputStartDocRow - _scrollback.Count;
+    }
+
+    private bool MoveCursorToInput()
+    {
+        int screenRow = InputScreenRow();
+        if (screenRow < 0)
+            return false;
+        int row = screenRow + (_inputStartCol + _inputCursor) / _cols;
+        int col = (_inputStartCol + _inputCursor) % _cols;
+        while (row >= _screen.Count)
+        {
+            _cursorRow = _screen.Count - 1;
+            _cursorCol = 0;
+            LineFeed();
+            screenRow = InputScreenRow();
+            row = screenRow + (_inputStartCol + _inputCursor) / _cols;
+        }
+        _cursorRow = row;
+        _cursorCol = col;
+        return true;
+    }
+
+    private void EchoCharAtCursor(char c)
+    {
+        if (!_atPrompt)
+            return;
+        if (!MoveCursorToInput())
+            return;
+        InsertBlanks(1);
+        PutChar(c);
+    }
+
+    private void InputChar(char c)
+    {
+        if (!_atPrompt)
+        {
+            _inputLine.Insert(_inputCursor, c);
+            _inputCursor++;
+            return;
+        }
+        if (!_inputActive)
+            _inputActive = true;
+        _inputLine.Insert(_inputCursor, c);
+        EchoCharAtCursor(c);
+        _inputCursor++;
+    }
+
+    private void EchoBufferedInput()
+    {
+        if (_inputLine.Length == 0)
+            return;
+        _inputActive = true;
+        _inputCursor = 0;
+        for (int i = 0; i < _inputLine.Length; i++)
+        {
+            EchoCharAtCursor(_inputLine[i]);
+            _inputCursor++;
+        }
+        AfterOutputChanged();
+    }
+
+    private void EraseInputEcho()
+    {
+        if (!_inputActive)
+            return;
+        int screenRow = InputScreenRow();
+        if (screenRow < 0)
+            return;
+        _cursorRow = screenRow;
+        _cursorCol = _inputStartCol;
+        EraseChars(_inputLine.Length);
+        _cursorRow = screenRow;
+        _cursorCol = _inputStartCol;
+    }
+
+    private void ArmEcho(string text)
+    {
+        _echoExpected += text;
+        if (_echoExpected.Length > 65536)
+        {
+            _echoExpected = string.Empty;
+            _echoMatched = 0;
+        }
+    }
+
+    private void SubmitInputLine()
+    {
+        string line = _inputLine.ToString();
+        if (line.Length > 0)
+        {
+            if (_history.Count == 0 || _history[_history.Count - 1] != line)
+                _history.Add(line);
+        }
+        _historyIndex = -1;
+        _historySaved = string.Empty;
+        // Send the completed line with CRLF. Arm the echo suppression
+        // ONLY when the line was echoed locally: if it was buffered
+        // silently (type-ahead / paste while a command runs), the
+        // shell's own echo is the only on-screen record of it, so it
+        // must be let through.
+        string send = line + "\r\n";
+        if (_inputActive)
+            SendText(send);
+        else
+            SendTextRaw(send);
+        _inputLine.Clear();
+        _inputCursor = 0;
+        _inputActive = false;
+        _atPrompt = false;
+        // Move the grid cursor to a fresh line so the command output
+        // starts below the submitted line.
+        LineFeed();
+        _cursorCol = 0;
+        AfterOutputChanged();
+    }
+
+    private void BackspaceInput()
+    {
+        if (_inputCursor <= 0)
+            return;
+        _inputLine.Remove(_inputCursor - 1, 1);
+        _inputCursor--;
+        if (!_inputActive)
+            return;
+        if (!MoveCursorToInput())
+            return;
+        DeleteChars(1);
+        AfterOutputChanged();
+    }
+
+    private void DeleteInputChar()
+    {
+        if (_inputCursor >= _inputLine.Length)
+            return;
+        _inputLine.Remove(_inputCursor, 1);
+        if (!_inputActive)
+            return;
+        if (!MoveCursorToInput())
+            return;
+        DeleteChars(1);
+        AfterOutputChanged();
+    }
+
+    private void MoveInputCursor(int delta)
+    {
+        int next = _inputCursor + delta;
+        if (next < 0 || next > _inputLine.Length)
+            return;
+        _inputCursor = next;
+        if (!_inputActive)
+            return;
+        MoveCursorToInput();
+        AfterOutputChanged();
+    }
+
+    private void HomeInput()
+    {
+        _inputCursor = 0;
+        if (!_inputActive)
+            return;
+        MoveCursorToInput();
+        AfterOutputChanged();
+    }
+
+    private void EndInput()
+    {
+        _inputCursor = _inputLine.Length;
+        if (!_inputActive)
+            return;
+        MoveCursorToInput();
+        AfterOutputChanged();
+    }
+
+    private void ClearInputLine()
+    {
+        EraseInputEcho();
+        _inputLine.Clear();
+        _inputCursor = 0;
+        AfterOutputChanged();
+    }
+
+    private void HistoryPrev()
+    {
+        if (_history.Count == 0)
+            return;
+        if (_historyIndex == -1)
+        {
+            _historySaved = _inputLine.ToString();
+            _historyIndex = _history.Count - 1;
+        }
+        else if (_historyIndex > 0)
+        {
+            _historyIndex--;
+        }
+        else
+        {
+            return;
+        }
+        ReplaceInputLine(_history[_historyIndex]);
+    }
+
+    private void HistoryNext()
+    {
+        if (_historyIndex == -1)
+            return;
+        if (_historyIndex < _history.Count - 1)
+        {
+            _historyIndex++;
+            ReplaceInputLine(_history[_historyIndex]);
+        }
+        else
+        {
+            _historyIndex = -1;
+            ReplaceInputLine(_historySaved);
+        }
+    }
+
+    private void ReplaceInputLine(string text)
+    {
+        if (_atPrompt)
+            EraseInputEcho();
+        _inputLine.Clear();
+        _inputLine.Append(text);
+        _inputCursor = 0;
+        if (!_atPrompt)
+            return;
+        _inputActive = true;
+        for (int i = 0; i < _inputLine.Length; i++)
+        {
+            EchoCharAtCursor(_inputLine[i]);
+            _inputCursor++;
+        }
+        AfterOutputChanged();
+    }
+
+    private void DoBreak()
+    {
+        if (_exited)
+            return;
+        PipeBreakResult result = _session.Break();
+        if (result == PipeBreakResult.CtrlCEventSent)
+        {
+            AppendNote("[break sent]");
+            _breakPending = true;
+            _breakTimer.Start();
+        }
+        else if (result == PipeBreakResult.Killed)
+        {
+            AppendNote("[break: shell did not stop, restarting]");
+            RespawnSession();
+        }
+        else
+        {
+            AppendNote("[break failed]");
+        }
+    }
+
+    private void OnBreakTimeout()
+    {
+        _breakTimer.Stop();
+        if (!_breakPending)
+            return;
+        _breakPending = false;
+        AppendNote("[break: no response, restarting shell]");
+        RespawnSession();
+    }
+
+    private void RespawnSession()
+    {
+        try
+        {
+            _session.Respawn();
+        }
+        catch (Exception ex)
+        {
+            LogDiag("respawn-failed: " + ex.Message);
+            AppendNote("[shell restart failed: " + ex.Message + "]");
+            return;
+        }
+        _inputLine.Clear();
+        _inputCursor = 0;
+        _inputActive = false;
+        _atPrompt = false;
+        _echoExpected = string.Empty;
+        _echoMatched = 0;
+        LogDiag("session-respawned generation=" + _session.Generation);
     }
 
     private void AfterOutputChanged()
@@ -1400,17 +1832,43 @@ public sealed class TerminalControl : Control
     {
         if (_exited)
             return;
+        string text;
         try
         {
             if (!Clipboard.ContainsText())
                 return;
-            string text = Clipboard.GetText(TextDataFormat.UnicodeText);
-            text = text.Replace("\r\n", "\r").Replace("\n", "\r");
-            _session.WriteText(text);
+            text = Clipboard.GetText(TextDataFormat.UnicodeText);
         }
         catch
         {
+            return;
         }
+        if (text.Length == 0)
+            return;
+        // Normalise line breaks, then walk the lines. A line followed
+        // by a break is submitted (echoed locally first, then sent);
+        // the trailing partial line is left as the current input so the
+        // user can edit it before Enter. A paste of one line with no
+        // break is left as input, not submitted.
+        text = text.Replace("\r\n", "\n").Replace("\r", "\n");
+        string[] lines = text.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            bool last = i == lines.Length - 1;
+            string line = lines[i];
+            if (!last)
+            {
+                for (int j = 0; j < line.Length; j++)
+                    InputChar(line[j]);
+                SubmitInputLine();
+            }
+            else
+            {
+                for (int j = 0; j < line.Length; j++)
+                    InputChar(line[j]);
+            }
+        }
+        AfterOutputChanged();
     }
 
     // ---------- mouse ----------
@@ -1626,9 +2084,17 @@ public sealed class TerminalControl : Control
         base.OnKeyDown(e);
         if (e.Control && e.KeyCode == Keys.C)
         {
-            // Copy when there is a selection; interrupt when there is not.
-            if (!CopySelection())
-                SendByte(0x03);
+            // Ctrl+C is COPY, always (Penny, Dec 12 2026). Break moved
+            // to Ctrl+Shift+C / Alt+C. She copies more than she breaks.
+            CopySelection();
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            return;
+        }
+        if ((e.Control && e.Shift && e.KeyCode == Keys.C)
+            || (e.Alt && e.KeyCode == Keys.C))
+        {
+            DoBreak();
             e.Handled = true;
             e.SuppressKeyPress = true;
             return;
@@ -1663,60 +2129,65 @@ public sealed class TerminalControl : Control
         }
         if (e.Control || e.Alt)
             return;
+        // Pipe mode: the shell takes every byte literally, so all
+        // editing happens in the app's local input line. Nothing here
+        // is sent to the shell except the completed line on Enter.
         switch (e.KeyCode)
         {
             case Keys.Return:
-                SendByte((byte)'\r');
+                SubmitInputLine();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Back:
-                SendByte(0x7f);
+                BackspaceInput();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Tab:
-                SendByte((byte)'\t');
+                // No completion in pipe mode. A tab inserts 4 spaces.
+                for (int i = 0; i < 4; i++)
+                    InputChar(' ');
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Escape:
-                SendByte(0x1b);
+                ClearInputLine();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Delete:
-                SendText("\x1b[3~");
+                DeleteInputChar();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Home:
-                SendText("\x1b[H");
+                HomeInput();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.End:
-                SendText("\x1b[F");
+                EndInput();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Up:
-                SendText("\x1b[A");
+                HistoryPrev();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Down:
-                SendText("\x1b[B");
+                HistoryNext();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Right:
-                SendText("\x1b[C");
+                MoveInputCursor(1);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Left:
-                SendText("\x1b[D");
+                MoveInputCursor(-1);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
@@ -1744,19 +2215,20 @@ public sealed class TerminalControl : Control
         base.OnKeyPress(e);
         if (e.KeyChar >= ' ' && (ModifierKeys & (Keys.Control | Keys.Alt)) == Keys.None)
         {
-            SendText(e.KeyChar.ToString());
+            InputChar(e.KeyChar);
             e.Handled = true;
         }
     }
 
-    private void SendByte(byte b)
+    private void SendText(string text)
     {
         if (_exited)
             return;
-        _session.Write(new byte[] { b });
+        ArmEcho(text);
+        _session.WriteText(text);
     }
 
-    private void SendText(string text)
+    private void SendTextRaw(string text)
     {
         if (_exited)
             return;

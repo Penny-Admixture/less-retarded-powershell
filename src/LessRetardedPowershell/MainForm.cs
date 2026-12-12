@@ -80,7 +80,7 @@ internal static class GhostMenus
 /// </summary>
 public sealed class MainForm : Form
 {
-    private const string ShellCommand = "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+    private const string ShellCommand = "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"";
 
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;
@@ -121,7 +121,7 @@ public sealed class MainForm : Form
         // Attach the selection handler AFTER the first tab exists. The
         // handler calls NewTab() when the "+" tab is selected, and adding
         // the "+" tab fires the event: attaching it earlier opened a
-        // second PowerShell tab on startup (two ConPTY sessions).
+        // second PowerShell tab on startup (two pipe sessions).
         _tabs.SelectedIndexChanged += Tabs_SelectedIndexChanged;
     }
 

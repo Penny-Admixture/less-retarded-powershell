@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U2-pipe Unit 2b DONE + pushed (probe run: per-byte echo, backspace/Up literal, Break event unproven, hidden console required for profile); Unit 3 next: TerminalControl rewire (local line editing + echo suppression + break escalation)",
+  "current_unit": "U2-pipe Unit 3 DONE (build 0/0), pushed; Unit 4 next: stage app exe on PC, verify by dir + hash, NEVER launch GUI",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,7 +27,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T15:03:50+00:00",
+  "last_updated": "2026-12-12T15:10:51+00:00",
   "local_commit": "540f7d4",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -45,7 +45,7 @@
   "remote_push_sha": "900418f1619c86c1fa58617d2affa9b123c3109b",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
-  "status": "U2-pipe Unit 2b probe done Dec 12 ~10:02 EST. Per-byte echo CONFIRMED (shell echoes live, app must not echo on top). Backspace 0x7f and Up arrow ESC [ A are taken LITERALLY by the shell reader (commands fail) \u2014 app must buffer the line locally and handle editing itself. Break: Ctrl-C event SENT but no observable interrupt in 4 s; kill-and-respawn fallback proven. No-console variant: profile RawUI BufferSize/WindowSize sets throw (1543 B red errors) \u2014 hidden console required. Unit 3 design settled: local echo + send on Enter + suppress shell echo (byte-exact strip); break escalates to kill+respawn if no prompt in ~2.5 s.",
+  "status": "U2-pipe Unit 3 done Dec 12 ~10:07 EST. TerminalControl rewired to PipeSession: local line editing + echo, prompt detection (shell prompt, no own prompt), echo suppression (byte-exact, armed only when locally echoed), paste via echo+send, Ctrl+C copy always, Ctrl+Shift+C/Alt+C break with 2.5 s escalation to kill+respawn, respawn-aware reader loop. Build 0 errors 0 warnings. Penny 10:10 EST: the two pipe-mode losses (no full-screen TUIs, no hidden password prompts) are NO loss to her \u2014 judge pipe mode on copy-paste.",
   "units": [
     {
       "commit": "d7db8cb",
@@ -210,6 +210,7 @@
     "unit1": "done Dec 12 ~09:54 EST: PipeSession.cs + test/PipeTest/ (links PipeSession.cs; two variants plain + app startup command line; break test Start-Sleep 30 + Break + echo-back). Build 0 errors 0 warnings. PipeTest.exe 166838 B sha256 0dac1b818e1682dfce289228162e766360d1ed44e07d56999b2c012df752b024. App exe republished 206458 B sha256 c5008166516ea3a7794b48056db13eea285bc968aef13cf2a84c284fa677c990 (PipeSession compiled in, TerminalControl still on ConPtySession until Unit 3). Local d9942a8, remote b07f5ddd49e6cdda92253aca95d32d15b9b27f0a.",
     "unit2": "done Dec 12 ~09:56 EST: PipeTest.exe 166838 B shipped to C:\\Users\\llm_development\\pipe-test\\ (75 chunks, dir + certutil sha256 verified exact), headless run EXIT 0 in ~29 s. VERDICT: PIPE MODE WORKS. Variant A + B: marker=True location=True stderr=True ansi=True prompt=True; exit code 0. Surprises: shell prints its own prompt (PS <cwd>> ) and echoes input lines, so Unit 3 must NOT print its own prompt or echo locally. Break INCONCLUSIVE: BREAK-RESULT=Killed (harness is a console app so AttachConsole fails); respawn worked (new pid 50244) but the harness never restarted its reader, so after-break-marker=False proves nothing. Record test/ConPtyTest/PC-RUN-PIPE-20261212.md. C: free ~9.7 GiB at ship time.",
     "unit2b": "done Dec 12 ~10:00 EST: PipeSession gains optional withConsole=false start + SetConsoleCtrlHandler swallow handler installed in Break() before AttachConsole (a Ctrl-C event is delivered to every process attached to the child console, including the caller). PipeTest gains: restartable reader (StartReader), FreeConsole + CancelKeyPress swallow before the Break test, byte-by-byte probe (per-byte echo? backspace 0x7f? Up arrow ESC [ A?), and a no-console variant. Build 0 errors 0 warnings. PipeTest.exe 170422 B sha256 89760d7e1092952f7fa6e2f77ff7ea44c672f750f5d83aaa0dfab48841ad45b8. Local a7acfec, remote 2b9ab9828ec3b99ffc6326046ed356223d6e52df.",
-    "unit2b_run": "probe run Dec 12 ~10:02 EST, PipeTest 170422 B sha256 89760d7e, EXIT 0 ~50 s. Variants A/B re-ran identically (all True). Break: FREECONSOLE=True, BREAK-RESULT=CtrlCEventSent, but NO new prompt and the queued echo never executed in 4 s; exit 259 (still alive). Event unproven; kill+respawn fallback proven in run 1. Probe: per-byte echo confirmed (41/42/43/44 bytes); backspace 0x7f echoed literally and executed as echo<DEL> (command not recognized); Up arrow ESC [ A echoed literally and executed as <ESC>[A (command not recognized). Variant D no-console: profile BufferSize 200,3000 and WindowSize 150 sets throw SetValueInvocationException (1543 B red errors at startup); everything else works. Hidden console REQUIRED for profile compatibility. Orphaned pwsh pid 51720 (30 s sleep + queued echo + exit) exits on its own. Record PC-RUN-PIPE-20261212.md (probe section appended)."
+    "unit2b_run": "probe run Dec 12 ~10:02 EST, PipeTest 170422 B sha256 89760d7e, EXIT 0 ~50 s. Variants A/B re-ran identically (all True). Break: FREECONSOLE=True, BREAK-RESULT=CtrlCEventSent, but NO new prompt and the queued echo never executed in 4 s; exit 259 (still alive). Event unproven; kill+respawn fallback proven in run 1. Probe: per-byte echo confirmed (41/42/43/44 bytes); backspace 0x7f echoed literally and executed as echo<DEL> (command not recognized); Up arrow ESC [ A echoed literally and executed as <ESC>[A (command not recognized). Variant D no-console: profile BufferSize 200,3000 and WindowSize 150 sets throw SetValueInvocationException (1543 B red errors at startup); everything else works. Hidden console REQUIRED for profile compatibility. Orphaned pwsh pid 51720 (30 s sleep + queued echo + exit) exits on its own. Record PC-RUN-PIPE-20261212.md (probe section appended).",
+    "unit3_run": "Unit 3 built Dec 12 ~10:07 EST: TerminalControl.cs rewired (PipeSession field, local input buffer + echo, DetectPrompt on shell PS prompt, StripEcho byte-exact, DoBreak + 2.5 s escalation timer, respawn-aware ReaderLoop), PipeSession.Respawn kills a live shell first + bumps Generation BEFORE teardown (race fix), MainForm shell-command copy synced, ConPty.cs retained unused. Build 0 errors 0 warnings."
   }
 }

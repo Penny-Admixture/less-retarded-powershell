@@ -349,9 +349,24 @@ internal sealed class PipeSession : IDisposable
         return PipeBreakResult.Killed;
     }
 
-    /// <summary>Restart the shell after a break that killed it.</summary>
+    /// <summary>Kill the shell if it is still alive, then start fresh.</summary>
     public void Respawn()
     {
+        // Bump the generation BEFORE tearing the old stream down: the
+        // reader thread wakes on the disposed stream and must see the
+        // new generation, or it would conclude the process exited.
+        Generation++;
+        if (_processHandle != IntPtr.Zero)
+        {
+            try
+            {
+                if (GetExitCodeProcess(_processHandle, out int code) && code == 259)
+                    TerminateProcess(_processHandle, 1);
+            }
+            catch
+            {
+            }
+        }
         TeardownProcess();
         Start(_commandLine, _cols, _rows, _withConsole);
     }

@@ -347,14 +347,27 @@ not retarded.
   Honest tradeoff: pipe mode cannot run programs that demand a real
   console (full-screen TUIs, hidden-input password prompts, anything
   calling console APIs directly) — pwsh itself and normal commands
-  work fine. No PSReadLine in pipe mode, so the app does its own
+  work fine. UPDATE (Penny, Dec 12 ~10:10 EST): those two are NO
+  loss to her — she hates hidden password prompts and never runs
+  anything full-screen. Judge pipe mode on copy-paste working and
+  whatever else actually matters, not on those.
+  No PSReadLine in pipe mode, so the app does its own
   line editing (local echo, history; completion is NOT available).
-  No shell prompt in pipe mode, so the app prints its own "PS> "
-  (or renders the prompt the shell's prompt function emits).
+  The shell DOES print its own prompt with cwd and echoes input
+  lines (probe, Unit 2b), so the app prints NO prompt of its own
+  and suppresses the shell's echo of each submitted line
+  (byte-exact strip of the sent bytes from the front of the
+  incoming stream). Type-ahead while a command runs is buffered
+  silently and echoed when the prompt returns; a line buffered
+  silently is sent WITHOUT arming echo suppression, so the shell's
+  own echo is its on-screen record.
   Break (Ctrl+Shift+C / Alt+C) is GenerateConsoleCtrlEvent against
   a hidden console the child is given at spawn (CREATE_NEW_CONSOLE
-  + SW_HIDE, no window ever shows); if that fails, the fallback is
-  kill-and-respawn, which loses shell state — say so on screen.
+  + SW_HIDE, no window ever shows); the event was PROVEN sent but
+  UNPROVEN to interrupt (probe: no new prompt in 4 s), so if no
+  output arrives within 2.5 s the app auto-escalates to
+  kill-and-respawn and says so on screen — the in-progress command
+  is lost in that case.
   Ctrl+C is COPY, always (Penny, Dec 12 ~09:11 EST). All other spec
   stands: tabs, Ctrl+A whole-tab select, unbounded scrollback,
   right-click menu (Copy only, no Cut, never pastes by itself),
@@ -374,12 +387,22 @@ not retarded.
   test/ConPtyTest/PC-RUN-PIPE-20261212.md. SetErrorMode first in
   the harness so no fault dialog can pop while she works in ACID.
   Unit 3 — CONTROL REWIRE: TerminalControl swaps its session field
-  to PipeSession and gains local line editing (input buffer, echo,
-  backspace/delete, arrows, Home/End, history on Up/Down, Escape
-  clears the line), its own prompt on a quiet-timer (renders the
-  shell's prompt when one arrives), Ctrl+C copy always,
-  Ctrl+Shift+C / Alt+C break, and a respawn-aware reader loop.
-  Build 0 errors 0 warnings.
+  to PipeSession and gains local line editing (input buffer, local
+  echo, backspace/delete, arrows, Home/End, history on Up/Down,
+  Escape clears the line, Tab inserts 4 spaces — no completion in
+  pipe mode), prompt detection (the shell's own "PS <path>> " line,
+  recognised synchronously as output arrives; input start recorded
+  in document coordinates), echo suppression (byte-exact strip of
+  the sent line from the incoming stream, armed only when the line
+  was echoed locally), paste through the same echo + send path
+  (complete lines submitted, trailing partial line left as input),
+  Ctrl+C copy always, Ctrl+Shift+C / Alt+C break with 2.5 s
+  escalation to kill-and-respawn, and a respawn-aware reader loop
+  (Generation counter; Respawn bumps the generation BEFORE tearing
+  the old stream down, or the reader would wrongly conclude the
+  process exited). PipeSession.Respawn now kills a live shell
+  first (was orphaning it). Build 0 errors 0 warnings, Dec 12
+  ~10:07 EST. MainForm shell-command copy kept in sync.
   Unit 4 — STAGE: rebuild + stage the app exe on her PC publish\\,
   verify by dir + certutil -hashfile. NEVER launch the GUI app.
   The staged build is NOT a fix until Penny runs it herself and
