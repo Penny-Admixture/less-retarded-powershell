@@ -28,7 +28,7 @@
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
   "last_updated": "2026-12-12T14:57:36+00:00",
-  "local_commit": "d9942a8",
+  "local_commit": "37d118a",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -42,7 +42,7 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "de1b8cdf3b33be37a49a0462d6a0bc8ed5dcfc12",
+  "remote_push_sha": "f80bb56eb195fe14fcfa17c137a7145ea958db9d",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U2-pipe Unit 2 done Dec 12 ~09:56 EST, verdict: PIPE MODE WORKS (marker, location, stderr, ANSI, prompt all True, both variants). Two design surprises: shell DOES print a prompt with cwd and DOES echo input lines in pipe mode, so the app must NOT print its own prompt or echo locally. Break test INCONCLUSIVE (Ctrl-C failed in the console-app harness; respawn reader bug). Byte probe needed before the Unit 3 control rewire.",
@@ -137,8 +137,8 @@
       "id": "U2-pipe-unit2",
       "name": "Headless PipeTest on PC (2 variants + break test)",
       "status": "done_verified",
-      "commit": null,
-      "push": null,
+      "commit": "37d118a",
+      "push": "f80bb56eb195fe14fcfa17c137a7145ea958db9d",
       "verified": "PipeTest.exe hash-verified on PC; run EXIT 0 ~29 s; both variants marker/location/stderr/ansi/prompt True; break inconclusive (harness console-attach + reader-restart bugs); record PC-RUN-PIPE-20261212.md"
     }
   ],
