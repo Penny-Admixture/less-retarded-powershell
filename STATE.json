@@ -27,8 +27,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T15:25:28+00:00",
-  "local_commit": "99138e0",
+  "last_updated": "2026-12-12T15:26:58+00:00",
+  "local_commit": "b5b5038",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -42,7 +42,7 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "f577ffcf3f2b64927e302dd38422c1671e200461",
+  "remote_push_sha": "4a590c2bacea662ff7102fb8ad8d96bed3cf8dd9",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U2-pipe complete Dec 12 ~10:24 EST. Pipe-mode app staged on her PC (212090 B, sha256 36906147..., verified by dir + certutil, GUI never launched). ControlTest PASS 8/8: Ctrl+A selects whole session (205 lines), copy is literal grid text with prompt prefix on every prompt line. Break: Ctrl-C event sent, unproven to interrupt; 2.5 s escalation to kill+respawn. Per Penny 10:10 EST the two pipe-mode losses (no full-screen TUIs, no hidden password prompts) are NO loss to her. C: free ~8.5 GiB at stage time, down ~1.3 GB in ~10 min from something else on her PC (not this staging).",
@@ -169,8 +169,8 @@
       "id": "U2-pipe-unit4",
       "name": "Stage pipe-mode app exe on PC (verify by dir + hash, never launch GUI)",
       "status": "done_verified",
-      "commit": "",
-      "push": "",
+      "commit": "b5b5038",
+      "push": "4a590c2bacea662ff7102fb8ad8d96bed3cf8dd9",
       "verified": "Staged Dec 12 ~10:24 EST: 212090 B sha256 36906147... verified by dir + certutil on PC; GUI never launched"
     }
   ],
