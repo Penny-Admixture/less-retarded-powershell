@@ -1,1 +1,90 @@
-# less-retarded-powershell
+# Less Retarded Powershell
+
+A standalone tabbed PowerShell terminal for Windows that is not retarded.
+
+## The problem it fixes
+
+Stock PowerShell makes you grab the mouse, scroll to the top, keep
+scrolling, try to highlight, keep scrolling — and right-click pastes
+instead of opening a menu, and scrollback is capped. This app fixes all
+of that:
+
+- **Tabbed.** Ctrl+T opens a tab, Ctrl+W closes one, Ctrl+Tab and
+  Ctrl+Shift+Tab switch tabs, clicking switches tabs, and a `+` button
+  opens a new tab. Each tab runs its own PowerShell session.
+  Right-clicking a **tab name** shows a tab menu: New Tab, Duplicate Tab
+  (same shell, fresh session), Close Tab, Open Log, Save Log As.
+- **Ctrl+A selects the entire tab history**, all the way back to when the
+  tab was opened — the whole day's work, not just the visible screen.
+  The primary copy path is: Ctrl+A, right-click the selection, Copy.
+- **Unbounded scrollback.** Every line the session has ever printed is
+  kept in memory with no line cap, and is also appended live to a
+  per-tab log file on disk, so the history survives until the disk or
+  memory run out.
+- **Ctrl+C copies when there is a selection.** When there is no
+  selection, Ctrl+C sends the interrupt (break) to the shell, so you can
+  still stop a running command. This is the only sane reading of both
+  requirements.
+- **Right-click NEVER pastes.** The right-click menu is context-sensitive:
+  right-clicking ON or OVER selected text shows a menu with Copy and
+  Select All. Right-clicking with NO selection (for example down at the
+  prompt / bottom of the shell) shows a menu with Paste and Select All.
+  There is NO Cut option anywhere — you cannot cut the past out of a
+  shell, so the menu offers Copy only for output. Right-click itself
+  never pastes — the menu is the only right-click path, and Paste only
+  happens when you pick Paste from it. Paste is also on Ctrl+V and
+  Shift+Insert.
+- **Copied text pastes cleanly** as plain formatted text with line breaks
+  intact (CRLF), so pasting into Notepad or into chat gives the whole
+  shell output readable, not one mangled line.
+- **Mouse works like a normal app.** Click-drag selects, double-click
+  selects a word, triple-click selects a line. Selection does NOT
+  auto-copy; Ctrl+C copies.
+- **Wheel scrolls.** New output sticks to the bottom unless you have
+  scrolled up. PageUp/PageDown scroll the view.
+- **Shell.** Windows PowerShell 5.1 by default. `pwsh` is a setting, not
+  a requirement (later unit).
+
+## Run it
+
+Double-clicking is not the way. From the repo folder, in PowerShell:
+
+```powershell
+.\run.bat
+```
+
+`run.bat` launches the published exe under `publish\`.
+
+## Build it
+
+Requires the .NET 8 SDK. From the repo root:
+
+```text
+dotnet publish src\LessRetardedPowershell\LessRetardedPowershell.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+```
+
+Or run `build-publish.bat`, which does the same thing. The exe is
+framework-dependent single-file: it needs the .NET 8 desktop runtime,
+which is already on Penny's PC. No install ceremony.
+
+## Logs
+
+Everything that ever runs through the terminal ends up in a log file.
+One log file per tab/session, created when the tab opens, named with the
+session start date-time: `YYYY-MM-DD_HH-MM-SS.log` (for example
+`2026-12-12_05-48-00.log`). The log holds the FULL session transcript:
+every command typed AND all shell output, appended live until the tab
+closes. The app NEVER deletes or rotates these logs — only you delete
+them. Logs live in `%LOCALAPPDATA%\LessRetardedPowershell\logs\`.
+
+- Tab menu, **Open Log**: opens that tab's current log file in your
+  default text editor (probably Notepad).
+- Tab menu, **Save Log As**: saves a COPY of the tab's log to a location
+  you pick. This is a copy/export only — it does not change the real
+  default log location, and the live session keeps appending to its
+  original log file untouched.
+
+## Identity
+
+AppUserModelID: `PennyAdmixture.LessRetardedPowershell`.
+Full taskbar treatment (icon, shortcut) is Unit 2.
