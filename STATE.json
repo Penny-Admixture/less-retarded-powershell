@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U7-0 in progress (Features 1-5 spec written to PLAN.md; build not started)",
+  "current_unit": "U7-1 in progress (AppState.cs SessionStore + HistoryStore + StoreTest)",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -42,7 +42,7 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "4a590c2bacea662ff7102fb8ad8d96bed3cf8dd9",
+  "remote_push_sha": "95cbe172f543feec6ef2584fd85664b5001ea35c",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U2-pipe complete Dec 12 ~10:24 EST. Pipe-mode app staged on her PC (212090 B, sha256 36906147..., verified by dir + certutil, GUI never launched). ControlTest PASS 8/8: Ctrl+A selects whole session (205 lines), copy is literal grid text with prompt prefix on every prompt line. Break: Ctrl-C event sent, unproven to interrupt; 2.5 s escalation to kill+respawn. Per Penny 10:10 EST the two pipe-mode losses (no full-screen TUIs, no hidden password prompts) are NO loss to her. C: free ~8.5 GiB at stage time, down ~1.3 GB in ~10 min from something else on her PC (not this staging).",
@@ -177,7 +177,9 @@
       "id": "U7-0",
       "name": "PLAN + STATE spec for Features 1-5 (session restore, history, rename, completion, rainbow prompt)",
       "status": "done",
-      "verified": "PLAN.md U7 section appended; STATE.json U7 units added"
+      "verified": "PLAN.md U7 section appended; STATE.json U7 units added; pushed 95cbe172",
+      "commit": "d4d1cd7",
+      "push": "95cbe172f543feec6ef2584fd85664b5001ea35c"
     },
     {
       "id": "U7-1",
