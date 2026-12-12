@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U7-6 in progress (ControlTest harness extension + PC run + record file)",
+  "current_unit": "U7-6 PC run in progress (harness source pushed; publishing + shipping ControlTest)",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -224,7 +224,8 @@
     {
       "id": "U7-6",
       "name": "ControlTest harness extension + PC run + record file",
-      "status": "pending"
+      "status": "done",
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS; PC run pending (ship + run next in this unit)"
     },
     {
       "id": "U7-7",

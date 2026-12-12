@@ -310,10 +310,10 @@ public sealed class TerminalControl : Control
         _breakTimer.Tick += (s, e) => OnBreakTimeout();
 
         // Per-tab log: one file per session, named with the session start
-        // date-time. The app never deletes or rotates these logs.
-        string logsDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LessRetardedPowershell", "logs");
+        // date-time. The app never deletes or rotates these logs. The
+        // folder comes from AppPaths, so the harness can point it at a
+        // temp dir with AppDirOverride.
+        string logsDir = AppPaths.LogsDir(AppPaths.AppDir);
         Directory.CreateDirectory(logsDir);
         string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
         string path = Path.Combine(logsDir, stamp + ".log");

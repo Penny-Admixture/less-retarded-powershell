@@ -1,4 +1,7 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -6,21 +9,25 @@ using System.Text;
 using System.Windows.Forms;
 using LessRetardedPowershell;
 
-// Headless verification of the REAL TerminalControl (Unit 3b):
-// Ctrl+A must select the WHOLE session (scrollback included, back to
-// when the tab opened) and the copy must be the literal rendered grid
-// text with the "PS C:\..." prompt prefix on every prompt line — the
-// prompt prefix is directory context, not decoration (Penny, Dec 12
-// 2026 ~10:11 EST).
+// Headless verification of the REAL TerminalControl (Unit 3b) and the
+// U7 features (Unit 7-6): Ctrl+A whole-session copy, history across
+// a restart, session restore + rename, tab completion cycling, and
+// the rainbow prompt color sequence.
 //
-// Runs the real control on a hidden form (never shown, never
-// foregrounded) with a message loop, drives it through its real
-// input path (InputChar + SubmitInputLine via reflection — the
-// private methods are the key handlers' own path), then checks the
-// PUBLIC copy surface: SelectAll() + GetSelectedText() +
-// CopySelection() + Clipboard. Prints everything to stdout and to a
-// log file next to the exe. Exit 0 = all checks pass, 1 = any fail.
-// ASCII only.
+// Runs the real controls on hidden forms (never shown, never
+// foregrounded) with a message loop, drives them through their real
+// input path (InputChar + SubmitInputLine + OnKeyDown via reflection
+// — the private methods are the key handlers' own path), then checks
+// the PUBLIC surfaces (SelectAll/GetSelectedText/CopySelection/
+// Clipboard, CurrentDirectory, RenameTab, session.json) and the
+// private grid (prompt-span cell Fore values, via reflection into the
+// Line/Cell lists, as the existing checks already do for fields).
+//
+// Runs with %LOCALAPPDATA% pointed at a fresh temp dir AND with
+// AppPaths.AppDirOverride set to it, so the harness never touches
+// Penny's real session/history/logs. Prints everything to stdout and
+// to a log file next to the exe. Exit 0 = all checks pass, 1 = any
+// fail. ASCII only.
 internal static class Program
 {
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -29,13 +36,37 @@ internal static class Program
     private const uint SemFailCriticalErrors = 0x0001;
     private const uint SemNoGpfaultErrorBox = 0x8000;
 
+    // Rainbow sequence, fixed in PLAN.md U7-5: red, orange, yellow,
+    // green, cyan, blue, magenta — then wrapping to red.
+    private static readonly Color[] RainbowExpected = new Color[]
+    {
+        Color.FromArgb(255, 0, 0),
+        Color.FromArgb(255, 128, 0),
+        Color.FromArgb(255, 255, 0),
+        Color.FromArgb(0, 255, 0),
+        Color.FromArgb(0, 255, 255),
+        Color.FromArgb(0, 0, 255),
+        Color.FromArgb(255, 0, 255),
+    };
+
+    private static readonly Color DefaultFore = Color.FromArgb(204, 204, 204);
+
+    private static Form? _form;
     private static TerminalControl? _control;
+    private static MainForm? _mainForm;
     private static System.Windows.Forms.Timer? _timer;
     private static StreamWriter? _log;
     private static int _step;
     private static DateTime _deadline;
     private static bool _finished;
     private static int _failures;
+
+    // U7-6 test dirs, all under %TEMP%, created at startup.
+    private static string _appTestDir = string.Empty;
+    private static string _completionDir = string.Empty;
+    private static string _restoreDirA = string.Empty;
+    private static string _restoreDirB = string.Empty;
+    private static int _echoCount;
 
     private static void Log(string text)
     {
@@ -86,18 +117,47 @@ internal static class Program
         }
 
         Log("CONTROL-TEST STARTED " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-        Log("ControlTest: hidden form, real TerminalControl, pipe-mode shell.");
+        Log("ControlTest: hidden forms, real TerminalControl + MainForm, pipe-mode shell.");
 
-        var form = new Form();
-        form.ShowInTaskbar = false;
-        form.Opacity = 0;
+        // Fresh temp app dir so the harness never touches Penny's real
+        // session/history/logs. Both the env var and the AppPaths
+        // override point at it; the override is what the app reads.
+        string tag = Guid.NewGuid().ToString("N");
+        _appTestDir = Path.Combine(Path.GetTempPath(), "lrps-controltest-" + tag);
+        _completionDir = Path.Combine(Path.GetTempPath(), "lrps-completion-" + tag);
+        _restoreDirA = Path.Combine(Path.GetTempPath(), "lrps-restore-a-" + tag);
+        _restoreDirB = Path.Combine(Path.GetTempPath(), "lrps-restore-b-" + tag);
+        Directory.CreateDirectory(_appTestDir);
+        Directory.CreateDirectory(_completionDir);
+        Directory.CreateDirectory(_restoreDirA);
+        Directory.CreateDirectory(_restoreDirB);
+        Environment.SetEnvironmentVariable("LOCALAPPDATA", _appTestDir);
+        AppPaths.AppDirOverride = _appTestDir;
+        Log("app test dir: " + _appTestDir);
+        Log("completion dir: " + _completionDir);
+        Log("restore dirs: " + _restoreDirA + " , " + _restoreDirB);
+        Check(AppPaths.AppDir == _appTestDir,
+            "AppPaths.AppDir points at the fresh temp dir (real session/history/logs untouched)");
+
+        // Known files for tab completion: fragment "ap" matches
+        // apple.txt, apples\ (a directory), apricot.txt, avocado.txt
+        // in that alphabetical order; banana.txt must never match.
+        File.WriteAllText(Path.Combine(_completionDir, "apple.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(_completionDir, "apricot.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(_completionDir, "avocado.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(_completionDir, "banana.txt"), string.Empty);
+        Directory.CreateDirectory(Path.Combine(_completionDir, "apples"));
+
+        _form = new Form();
+        _form.ShowInTaskbar = false;
+        _form.Opacity = 0;
         _control = new TerminalControl();
         _control.Size = new System.Drawing.Size(1280, 720);
-        form.Controls.Add(_control);
+        _form.Controls.Add(_control);
         // Force handle creation WITHOUT showing the form: the session
         // starts in OnHandleCreated. The form is never shown, never
         // foregrounded, never visible.
-        IntPtr formHandle = form.Handle;
+        IntPtr formHandle = _form.Handle;
         IntPtr controlHandle = _control.Handle;
         Log("handles created form=" + formHandle + " control=" + controlHandle);
 
@@ -112,56 +172,97 @@ internal static class Program
         Environment.Exit(_failures == 0 ? 0 : 1);
     }
 
-    private static bool AtPrompt()
+    private static bool AtPrompt(TerminalControl? control)
     {
-        if (_control == null)
+        if (control == null)
             return false;
         FieldInfo? field = typeof(TerminalControl).GetField(
             "_atPrompt", BindingFlags.NonPublic | BindingFlags.Instance);
         if (field == null)
             return false;
-        object? value = field.GetValue(_control);
+        object? value = field.GetValue(control);
         return value is bool b && b;
     }
 
-    private static bool Exited()
+    private static bool Exited(TerminalControl? control)
     {
-        if (_control == null)
+        if (control == null)
             return true;
         FieldInfo? field = typeof(TerminalControl).GetField(
             "_exited", BindingFlags.NonPublic | BindingFlags.Instance);
         if (field == null)
             return true;
-        object? value = field.GetValue(_control);
+        object? value = field.GetValue(control);
         return value is bool b && b;
     }
 
-    private static void TypeCommand(string command)
+    private static void TypeText(TerminalControl? control, string text)
     {
-        if (_control == null)
+        if (control == null)
             return;
         MethodInfo? inputChar = typeof(TerminalControl).GetMethod(
             "InputChar", BindingFlags.NonPublic | BindingFlags.Instance);
-        MethodInfo? submit = typeof(TerminalControl).GetMethod(
-            "SubmitInputLine", BindingFlags.NonPublic | BindingFlags.Instance);
-        if (inputChar == null || submit == null)
+        if (inputChar == null)
         {
-            Log("FAIL: reflection could not find InputChar/SubmitInputLine");
+            Log("FAIL: reflection could not find InputChar");
             _failures++;
             Finish();
             return;
         }
-        foreach (char c in command)
-            inputChar.Invoke(_control, new object[] { c });
-        submit.Invoke(_control, null);
+        foreach (char c in text)
+            inputChar.Invoke(control, new object[] { c });
+    }
+
+    private static void TypeCommand(TerminalControl? control, string command)
+    {
+        if (control == null)
+            return;
+        MethodInfo? submit = typeof(TerminalControl).GetMethod(
+            "SubmitInputLine", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (submit == null)
+        {
+            Log("FAIL: reflection could not find SubmitInputLine");
+            _failures++;
+            Finish();
+            return;
+        }
+        TypeText(control, command);
+        submit.Invoke(control, null);
         Log("typed+submitted: " + command);
+    }
+
+    private static void PressKey(TerminalControl? control, Keys key)
+    {
+        if (control == null)
+            return;
+        MethodInfo? onKeyDown = typeof(TerminalControl).GetMethod(
+            "OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (onKeyDown == null)
+        {
+            Log("FAIL: reflection could not find OnKeyDown");
+            _failures++;
+            Finish();
+            return;
+        }
+        onKeyDown.Invoke(control, new object[] { new KeyEventArgs(key) });
+        Log("pressed key: " + key);
+    }
+
+    private static string InputLine(TerminalControl? control)
+    {
+        if (control == null)
+            return string.Empty;
+        FieldInfo? field = typeof(TerminalControl).GetField(
+            "_inputLine", BindingFlags.NonPublic | BindingFlags.Instance);
+        var sb = field?.GetValue(control) as StringBuilder;
+        return sb?.ToString() ?? string.Empty;
     }
 
     private static void Step()
     {
         if (_finished || _control == null)
             return;
-        if (Exited())
+        if (Exited(_control))
         {
             Log("FAIL: session exited before the test finished");
             _failures++;
@@ -172,10 +273,10 @@ internal static class Program
         {
             case 0:
                 // Wait for the first prompt, then run the marker.
-                if (AtPrompt())
+                if (AtPrompt(_control))
                 {
                     Log("first prompt seen");
-                    TypeCommand("echo CTRL_A_FIRST_MARKER");
+                    TypeCommand(_control, "echo CTRL_A_FIRST_MARKER");
                     _step = 1;
                     _deadline = DateTime.UtcNow.AddSeconds(15);
                 }
@@ -189,10 +290,10 @@ internal static class Program
             case 1:
                 // Wait for the prompt back, then change directory so
                 // the prompt prefix changes with it.
-                if (AtPrompt())
+                if (AtPrompt(_control))
                 {
                     Log("prompt back after marker");
-                    TypeCommand(@"cd C:\Users\llm_development");
+                    TypeCommand(_control, @"cd C:\Users\llm_development");
                     _step = 2;
                     _deadline = DateTime.UtcNow.AddSeconds(15);
                 }
@@ -207,10 +308,10 @@ internal static class Program
                 // Wait for the prompt back, then emit 200 lines (far
                 // more than the ~45 visible rows, so most of them land
                 // in scrollback).
-                if (AtPrompt())
+                if (AtPrompt(_control))
                 {
                     Log("prompt back after cd");
-                    TypeCommand("1..200 | ForEach-Object { \"LINE_$_\" }");
+                    TypeCommand(_control, "1..200 | ForEach-Object { \"LINE_$_\" }");
                     _step = 3;
                     _deadline = DateTime.UtcNow.AddSeconds(30);
                 }
@@ -222,11 +323,12 @@ internal static class Program
                 }
                 break;
             case 3:
-                if (AtPrompt())
+                if (AtPrompt(_control))
                 {
                     Log("prompt back after 200 lines");
-                    Verify();
-                    Finish();
+                    VerifyCtrlA();
+                    _step = 10;
+                    _deadline = DateTime.UtcNow.AddSeconds(15);
                 }
                 else if (DateTime.UtcNow > _deadline)
                 {
@@ -235,10 +337,274 @@ internal static class Program
                     Finish();
                 }
                 break;
+
+            // ---- Phase A: history Up/Down across a control restart ----
+            case 10:
+                Log("phase A: disposing control #1, creating control #2");
+                try { _form?.Controls.Remove(_control); } catch { }
+                try { _control.Dispose(); } catch { }
+                _control = new TerminalControl();
+                _control.Size = new System.Drawing.Size(1280, 720);
+                _form?.Controls.Add(_control);
+                Log("control #2 created handle=" + _control.Handle);
+                _step = 11;
+                _deadline = DateTime.UtcNow.AddSeconds(30);
+                break;
+            case 11:
+                if (AtPrompt(_control))
+                {
+                    Log("control #2 first prompt seen");
+                    PressKey(_control, Keys.Up);
+                    Check(InputLine(_control) == "1..200 | ForEach-Object { \"LINE_$_\" }",
+                        "history: Up after restart gives the most recent command (200-liner)");
+                    _step = 12;
+                }
+                else if (DateTime.UtcNow > _deadline)
+                {
+                    Log("FAIL: no first prompt on control #2 within 30 s");
+                    _failures++;
+                    Finish();
+                }
+                break;
+            case 12:
+                PressKey(_control, Keys.Up);
+                Check(InputLine(_control) == @"cd C:\Users\llm_development",
+                    "history: second Up gives the previous command (cd)");
+                _step = 13;
+                break;
+            case 13:
+                PressKey(_control, Keys.Down);
+                Check(InputLine(_control) == "1..200 | ForEach-Object { \"LINE_$_\" }",
+                    "history: Down walks forward to the 200-liner again");
+                PressKey(_control, Keys.Escape);
+                Check(InputLine(_control).Length == 0,
+                    "history: Escape clears the line after cycling");
+                _step = 20;
+                _deadline = DateTime.UtcNow.AddSeconds(15);
+                break;
+
+            // ---- Phase D: tab completion cycling in a known dir ----
+            case 20:
+                if (AtPrompt(_control))
+                {
+                    Log("phase D: cd to completion dir");
+                    TypeCommand(_control, "cd " + _completionDir);
+                    _step = 21;
+                    _deadline = DateTime.UtcNow.AddSeconds(15);
+                }
+                else if (DateTime.UtcNow > _deadline)
+                {
+                    Log("FAIL: no prompt before completion cd within 15 s");
+                    _failures++;
+                    Finish();
+                }
+                break;
+            case 21:
+                if (AtPrompt(_control))
+                {
+                    TypeText(_control, "ap");
+                    PressKey(_control, Keys.Tab);
+                    Check(InputLine(_control) == "apple.txt",
+                        "completion: Tab 1 gives apple.txt (first alphabetical match)");
+                    _step = 22;
+                }
+                else if (DateTime.UtcNow > _deadline)
+                {
+                    Log("FAIL: no prompt after completion cd within 15 s");
+                    _failures++;
+                    Finish();
+                }
+                break;
+            case 22:
+                PressKey(_control, Keys.Tab);
+                Check(InputLine(_control) == @"apples\",
+                    "completion: Tab 2 gives apples\\ (directory match appends backslash)");
+                _step = 23;
+                break;
+            case 23:
+                PressKey(_control, Keys.Tab);
+                Check(InputLine(_control) == "apricot.txt",
+                    "completion: Tab 3 gives apricot.txt");
+                _step = 24;
+                break;
+            case 24:
+                PressKey(_control, Keys.Tab);
+                Check(InputLine(_control) == "avocado.txt",
+                    "completion: Tab 4 gives avocado.txt");
+                _step = 25;
+                break;
+            case 25:
+                PressKey(_control, Keys.Tab);
+                Check(InputLine(_control) == "apple.txt",
+                    "completion: Tab 5 wraps around to apple.txt");
+                _step = 26;
+                break;
+            case 26:
+                TypeText(_control, "x");
+                Check(InputLine(_control) == "apple.txtx",
+                    "completion: typing after a match edits the line (apple.txtx)");
+                PressKey(_control, Keys.Tab);
+                Check(InputLine(_control) == "apple.txtx",
+                    "completion: Tab after typing resets the cycle (zero matches, no change)");
+                _step = 27;
+                break;
+            case 27:
+                PressKey(_control, Keys.Escape);
+                Check(InputLine(_control).Length == 0,
+                    "completion: Escape clears the line");
+                PressKey(_control, Keys.Tab);
+                Check(InputLine(_control) == "    ",
+                    "completion: Tab on an empty line still inserts 4 spaces");
+                _step = 28;
+                break;
+            case 28:
+                PressKey(_control, Keys.Escape);
+                TypeText(_control, "zz");
+                PressKey(_control, Keys.Tab);
+                Check(InputLine(_control) == "zz",
+                    "completion: Tab with zero matches does nothing (no spaces into the fragment)");
+                PressKey(_control, Keys.Escape);
+                _step = 30;
+                _deadline = DateTime.UtcNow.AddSeconds(15);
+                break;
+
+            // ---- Phase B: session restore via a hidden MainForm ----
+            case 30:
+                Log("phase B: writing fixture session.json and creating MainForm");
+                var fixture = new SessionData();
+                fixture.Tabs.Add(new SessionTab { Directory = _restoreDirA, Title = "PowerShell" });
+                fixture.Tabs.Add(new SessionTab { Directory = _restoreDirB, Title = "Fin game" });
+                new SessionStore(_appTestDir).Save(fixture);
+                _mainForm = new MainForm();
+                Log("MainForm created handle=" + _mainForm.Handle);
+                _step = 31;
+                _deadline = DateTime.UtcNow.AddSeconds(30);
+                break;
+            case 31:
+                {
+                    var tabs = GetMainFormTabs();
+                    bool ready = tabs.Count == 2 && AtPrompt(tabs[0].term) && AtPrompt(tabs[1].term);
+                    if (ready)
+                    {
+                        Log("MainForm terminals at prompt");
+                        Check(tabs.Count == 2, "session: restore opens 2 tabs from the fixture");
+                        Check(tabs[0].page.Text == "PowerShell",
+                            "session: first tab keeps its title (PowerShell)");
+                        Check(tabs[1].page.Text == "Fin game",
+                            "session: second tab restores its renamed title (Fin game)");
+                        Check(tabs[0].term.CurrentDirectory == _restoreDirA,
+                            "session: first tab starts in its saved directory");
+                        Check(tabs[1].term.CurrentDirectory == _restoreDirB,
+                            "session: second tab starts in its saved directory");
+                        _step = 32;
+                    }
+                    else if (DateTime.UtcNow > _deadline)
+                    {
+                        Log("FAIL: MainForm terminals not at prompt within 30 s (tabs=" + tabs.Count + ")");
+                        _failures++;
+                        Finish();
+                    }
+                }
+                break;
+
+            // ---- Phase C: rename via RenameTab + session file ----
+            case 32:
+                {
+                    var tabs = GetMainFormTabs();
+                    if (tabs.Count < 2)
+                    {
+                        Log("FAIL: expected 2 tabs for the rename check, got " + tabs.Count);
+                        _failures++;
+                        Finish();
+                        break;
+                    }
+                    _mainForm?.RenameTab(tabs[1].page, "Renamed Tab");
+                    Check(tabs[1].page.Text == "Renamed Tab",
+                        "rename: RenameTab sets the tab title");
+                    string json = string.Empty;
+                    try { json = File.ReadAllText(Path.Combine(_appTestDir, "session.json")); } catch { }
+                    Check(json.Contains("Renamed Tab"),
+                        "rename: session.json holds the new title after rename");
+                    _mainForm?.RenameTab(tabs[1].page, string.Empty);
+                    Check(tabs[1].page.Text == "Renamed Tab",
+                        "rename: an empty name is ignored (title unchanged)");
+                    try { _mainForm?.Dispose(); } catch { }
+                    _mainForm = null;
+                    Log("MainForm disposed");
+                    _step = 40;
+                    _deadline = DateTime.UtcNow.AddSeconds(15);
+                }
+                break;
+
+            // ---- Phase E: rainbow prompt colors ----
+            case 40:
+                if (AtPrompt(_control))
+                {
+                    _echoCount = 1;
+                    TypeCommand(_control, "echo RAINBOW_1");
+                    _step = 41;
+                    _deadline = DateTime.UtcNow.AddSeconds(15);
+                }
+                else if (DateTime.UtcNow > _deadline)
+                {
+                    Log("FAIL: no prompt before rainbow echoes within 15 s");
+                    _failures++;
+                    Finish();
+                }
+                break;
+            case 41:
+                if (AtPrompt(_control))
+                {
+                    if (_echoCount < 8)
+                    {
+                        _echoCount++;
+                        TypeCommand(_control, "echo RAINBOW_" + _echoCount);
+                        _deadline = DateTime.UtcNow.AddSeconds(15);
+                    }
+                    else
+                    {
+                        _step = 50;
+                    }
+                }
+                else if (DateTime.UtcNow > _deadline)
+                {
+                    Log("FAIL: no prompt during rainbow echoes within 15 s");
+                    _failures++;
+                    Finish();
+                }
+                break;
+            case 50:
+                VerifyRainbow();
+                Finish();
+                break;
         }
     }
 
-    private static void Verify()
+    private static List<(TabPage page, TerminalControl term)> GetMainFormTabs()
+    {
+        var result = new List<(TabPage, TerminalControl)>();
+        if (_mainForm == null)
+            return result;
+        FieldInfo? tabsField = typeof(MainForm).GetField(
+            "_tabs", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (tabsField == null)
+            return result;
+        var tabs = tabsField.GetValue(_mainForm) as TabControl;
+        if (tabs == null)
+            return result;
+        foreach (TabPage page in tabs.TabPages)
+        {
+            if (page.Text == "+")
+                continue;
+            if (page.Controls.Count == 0)
+                continue;
+            if (page.Controls[0] is TerminalControl term)
+                result.Add((page, term));
+        }
+        return result;
+    }
+
+    private static void VerifyCtrlA()
     {
         if (_control == null)
             return;
@@ -321,9 +687,168 @@ internal static class Program
         catch
         {
         }
-        Log(_failures == 0
-            ? "CONTROL-TEST VERDICT: PASS"
-            : "CONTROL-TEST VERDICT: FAIL (" + _failures + " checks failed)");
+    }
+
+    private sealed class PromptRow
+    {
+        public string Text = string.Empty;
+        public Color Fore;
+        public bool Uniform;
+        public Color AfterFore;
+        public bool HasAfter;
+    }
+
+    private static IEnumerable? GetLineList(TerminalControl control, string name)
+    {
+        FieldInfo? field = typeof(TerminalControl).GetField(
+            name, BindingFlags.NonPublic | BindingFlags.Instance);
+        return field?.GetValue(control) as IEnumerable;
+    }
+
+    private static List<PromptRow> GetPromptRows(TerminalControl control)
+    {
+        var rows = new List<PromptRow>();
+        foreach (string listName in new string[] { "_scrollback", "_screen" })
+        {
+            IEnumerable? list = GetLineList(control, listName);
+            if (list == null)
+                continue;
+            foreach (object line in list)
+            {
+                if (line == null)
+                    continue;
+                Type lineType = line.GetType();
+                PropertyInfo? textProp = lineType.GetProperty(
+                    "Text", BindingFlags.Public | BindingFlags.Instance);
+                FieldInfo? cellsField = lineType.GetField(
+                    "Cells", BindingFlags.Public | BindingFlags.Instance);
+                if (textProp == null || cellsField == null)
+                    continue;
+                string text = (textProp.GetValue(line) as string) ?? string.Empty;
+                if (!text.StartsWith("PS ", StringComparison.Ordinal))
+                    continue;
+                var cells = cellsField.GetValue(line) as IList;
+                if (cells == null || cells.Count == 0)
+                    continue;
+                // Prompt span: cells 0..(last '>' of the run + the
+                // trailing space). Found from the cells, not the text
+                // (Line.Text trims trailing spaces).
+                int gt = -1;
+                for (int i = 0; i < cells.Count; i++)
+                {
+                    object? cell = cells[i];
+                    object? ch = cell?.GetType().GetField(
+                        "Ch", BindingFlags.Public | BindingFlags.Instance)?.GetValue(cell);
+                    if (ch is char c && c == '>')
+                    {
+                        gt = i;
+                        break;
+                    }
+                }
+                if (gt < 0)
+                    continue;
+                int j = gt;
+                while (j + 1 < cells.Count)
+                {
+                    object? cell = cells[j + 1];
+                    object? ch = cell?.GetType().GetField(
+                        "Ch", BindingFlags.Public | BindingFlags.Instance)?.GetValue(cell);
+                    if (ch is char c && c == '>')
+                        j++;
+                    else
+                        break;
+                }
+                int spanEnd = Math.Min(j + 2, cells.Count);
+                Color fore = Color.Empty;
+                bool uniform = true;
+                Color afterFore = Color.Empty;
+                bool hasAfter = false;
+                for (int i = 0; i < spanEnd; i++)
+                {
+                    object? cell = cells[i];
+                    object? f = cell?.GetType().GetField(
+                        "Fore", BindingFlags.Public | BindingFlags.Instance)?.GetValue(cell);
+                    if (f is Color col)
+                    {
+                        if (i == 0)
+                            fore = col;
+                        else if (col.ToArgb() != fore.ToArgb())
+                            uniform = false;
+                    }
+                }
+                if (spanEnd < cells.Count)
+                {
+                    object? cell = cells[spanEnd];
+                    object? f = cell?.GetType().GetField(
+                        "Fore", BindingFlags.Public | BindingFlags.Instance)?.GetValue(cell);
+                    if (f is Color col)
+                    {
+                        afterFore = col;
+                        hasAfter = true;
+                    }
+                }
+                rows.Add(new PromptRow
+                {
+                    Text = text,
+                    Fore = fore,
+                    Uniform = uniform,
+                    AfterFore = afterFore,
+                    HasAfter = hasAfter
+                });
+            }
+        }
+        return rows;
+    }
+
+    private static void VerifyRainbow()
+    {
+        if (_control == null)
+            return;
+        List<PromptRow> rows = GetPromptRows(_control);
+        Log("rainbow: prompt rows found=" + rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Log("rainbow: prompt " + i + " fore=" + rows[i].Fore
+                + " uniform=" + rows[i].Uniform + " text=" + rows[i].Text);
+        }
+        // Control #2 prompts, in order: initial prompt, after the cd
+        // to the completion dir, then one after each of the 8 echoes.
+        // 10 prompts: red, orange, yellow, green, cyan, blue,
+        // magenta, red (wrap), orange, yellow.
+        Check(rows.Count == 10,
+            "rainbow: exactly 10 prompt rows on control #2");
+        bool sequenceOk = rows.Count == 10;
+        if (sequenceOk)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                if (rows[i].Fore.ToArgb() != RainbowExpected[i % 7].ToArgb())
+                    sequenceOk = false;
+            }
+        }
+        Check(sequenceOk,
+            "rainbow: prompt colors follow red, orange, yellow, green, cyan, blue, magenta, then wrap to red");
+        bool allUniform = true;
+        foreach (PromptRow row in rows)
+        {
+            if (!row.Uniform)
+                allUniform = false;
+        }
+        Check(allUniform,
+            "rainbow: every prompt span is one uniform color (whole span, not just the first cell)");
+        bool commandsDefault = false;
+        foreach (PromptRow row in rows)
+        {
+            if (row.HasAfter && row.Text.Contains("echo RAINBOW_1"))
+                commandsDefault = row.AfterFore.ToArgb() == DefaultFore.ToArgb();
+        }
+        Check(commandsDefault,
+            "rainbow: the command text after the prompt stays the default color (not rainbow)");
+        if (rows.Count >= 2)
+        {
+            Check(rows[0].Fore.ToArgb() != rows[1].Fore.ToArgb(),
+                "rainbow: successive prompts differ in color");
+        }
     }
 
     private static void Finish()
@@ -338,6 +863,9 @@ internal static class Program
         catch
         {
         }
+        Log(_failures == 0
+            ? "CONTROL-TEST VERDICT: PASS"
+            : "CONTROL-TEST VERDICT: FAIL (" + _failures + " checks failed)");
         Log("CONTROL-TEST FINISHED failures=" + _failures);
         try
         {

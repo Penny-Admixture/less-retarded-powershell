@@ -13,7 +13,16 @@ namespace LessRetardedPowershell;
 /// </summary>
 public static class AppPaths
 {
-    public static string AppDir => Path.Combine(
+    /// <summary>
+    /// Test override for the app dir. The ControlTest harness points
+    /// this at a fresh temp dir so a harness run never touches the
+    /// real session/history/logs. Null (the app's normal state) means
+    /// the real %LOCALAPPDATA% path. Set once, before any control is
+    /// created; never changed by the app itself.
+    /// </summary>
+    internal static string? AppDirOverride { get; set; }
+
+    public static string AppDir => AppDirOverride ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "LessRetardedPowershell");
 
