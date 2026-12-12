@@ -201,7 +201,9 @@
       "id": "U7-3",
       "name": "MainForm integration (session save/restore, rename menu + dialog)",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; functional restore/rename checks deferred to U7-6 harness on PC"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; functional restore/rename checks deferred to U7-6 harness on PC",
+      "commit": "73d9767",
+      "push": "44c32975011b95b095ecefc2106e0e028150692d"
     },
     {
       "id": "U7-4",
