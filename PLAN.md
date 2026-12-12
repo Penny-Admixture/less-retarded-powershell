@@ -238,9 +238,28 @@ not retarded.
   (201,338 B — same size as the fix-round build by coincidence; the
   embedded DLL is new, verified by UTF-16 strings: pwsh.exe command
   line + fallback powershell.exe line present). MsConPtyTest published
-  at 164,302 B with MARKER_PWSH present. Ship + headless test
-  PENDING: road down (3x 502 TUNNEL-DOWN) at last check ~08:24 EST;
-  retry with backoff, verify state before reissuing.
+  at 164,302 B with MARKER_PWSH present.
+  STAGED Dec 12, 2026 ~08:34 EST: app exe on her PC at
+  C:\Users\llm_development\less-retarded-powershell\publish\
+  (201,338 B, sha256 b49a4667... exact match with the VM build).
+  No instance was running; nothing was launched (stop-launch order
+  stands).
+  VERDICT Dec 12, 2026 ~08:37-08:38 EST — THE PWSH SWITCH DOES NOT
+  FIX IT. Headless MsConPtyTest pwsh runs (two runs, record
+  test/ConPtyTest/PC-RUN-MS-SAMPLE-PWSH-20261212.md): zero bytes
+  back in both runs; run 1 child crashed 0xC0000005 (like cmd),
+  run 2 child alive-but-silent (like powershell 5.1). The child
+  shell is NOT the variable that matters — the console host is.
+  WezTerm works because it ships its own OpenConsole.exe and never
+  touches the inbox conhost; everything under the inbox conhost
+  fails no matter which shell is spawned inside it. The break is in
+  the inbox conhost / ConPTY layer on Windows 11 26H2. The staged
+  pwsh-first build is harmless but will show the same no-prompt
+  symptom. Remaining options: O1 update/rollback 26H2, O2 AMSI
+  disable test, O4 Microsoft report (now stronger — three shells
+  fail), O5 sfc/DISM, O6 ProcMon trace — all need Penny's word —
+  or the unchosen pipe-fallback terminal mode (no ConPTY at all,
+  the only code-side workaround left that could work).
 - U2 (next): full taskbar treatment (AppUserModelID at process start,
   unique icon, window identity, Start Menu shortcut) + app icon file.
 - U3: Find (Ctrl+F) in the current tab's scrollback.
