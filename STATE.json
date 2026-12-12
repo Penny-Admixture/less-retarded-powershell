@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U8-1 done; U8-2 build + verify (ControlTest identity checks + PC run) next",
+  "current_unit": "U8-1 pushed 9fbba53b; U8-2 build + verify (ControlTest identity checks + PC run) in progress",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -26,7 +26,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12 ~16:00 EST",
+  "last_updated": "2026-12-12 ~16:11 EST",
   "local_commit": "b5b5038",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -253,9 +253,10 @@
     {
       "id": "U8-1",
       "name": "Taskbar identity implementation (TaskbarIdentity.cs, icon + generator, Program.cs wiring, MainForm hookup, csproj icon, build-publish.bat decode)",
-      "status": "done",
-      "verified": "VM dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 279162 B sha256 9b60ea4271daf033873a44f2938ba78c6d50b2ca4aa936f8e75d2030cadd41f4; 256 px PNG from the .ico embedded verbatim in the exe. Icon .ico 15820 B, 7 sizes (16/24/32/48/64/128/256), sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d; .b64 21374 chars, round-trips byte-identical, generator re-run reproduces the same sha256. Icon files live in src/LessRetardedPowershell/assets/ (csproj + build-publish.bat resolve the .ico relative to the project dir). Property-store + shortcut code paths unproven on Windows until U8-2 (ControlTest identity checks + PC run); not yet staged on the PC (U8-3). REMOTE PUSH BLOCKED Dec 12 ~16:01 EST: the sync-record read failed an execution-risk check — push waits on Penny's plain-words go-ahead (same pattern as the U7 14:01 block).",
-      "commit": "7362124"
+      "status": "done_pushed",
+      "verified": "VM dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 279162 B sha256 9b60ea4271daf033873a44f2938ba78c6d50b2ca4aa936f8e75d2030cadd41f4; 256 px PNG from the .ico embedded verbatim in the exe. Icon .ico 15820 B, 7 sizes (16/24/32/48/64/128/256), sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d; .b64 21374 chars, round-trips byte-identical, generator re-run reproduces the same sha256. Icon files live in src/LessRetardedPowershell/assets/ (csproj + build-publish.bat resolve the .ico relative to the project dir). Property-store + shortcut code paths unproven on Windows until U8-2 (ControlTest identity checks + PC run); not yet staged on the PC (U8-3). Remote push BLOCKED Dec 12 ~16:01 EST on an execution-risk flag (sync-record read); Penny tapped YES Dec 12 ~16:08 EST ('Yes - go ahead and push it') and the push landed Dec 12 ~16:10 EST, remote HEAD 9fbba53b verified live via list_commits.",
+      "commit": "7362124",
+      "push": "9fbba53bfabfcb106e7fbd17d63c4aa0a72c004c"
     }
   ],
   "pwsh_switch": {
