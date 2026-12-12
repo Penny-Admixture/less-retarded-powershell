@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U7-1 in progress (AppState.cs SessionStore + HistoryStore + StoreTest)",
+  "current_unit": "U7-2 in progress (TerminalControl integration + PipeSession working-directory parameter)",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -184,7 +184,8 @@
     {
       "id": "U7-1",
       "name": "AppState.cs SessionStore + HistoryStore + test/StoreTest/ VM console test",
-      "status": "pending"
+      "status": "done",
+      "verified": "StoreTest 28/28 PASS, exit 0, VM dotnet build 0 errors 0 warnings; app build with AppState.cs 0 errors 0 warnings"
     },
     {
       "id": "U7-2",

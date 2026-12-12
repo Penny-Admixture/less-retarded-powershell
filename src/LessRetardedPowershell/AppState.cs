@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+
+namespace LessRetardedPowershell;
+
+/// <summary>
+/// App-wide data locations. Session, history, and per-tab logs all
+/// live under %LOCALAPPDATA%\LessRetardedPowershell (the same folder
+/// the per-tab logs already use).
+/// </summary>
+public static class AppPaths
+{
+    public static string AppDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "LessRetardedPowershell");
+
+    public static string LogsDir(string appDir) => Path.Combine(appDir, "logs");
+}
+
+/// <summary>One tab in the saved session: where it runs, what it is called.</summary>
+public sealed class SessionTab
+{
+    public string Directory { get; set; } = string.Empty;
+    public string Title { get; set; } = "PowerShell";
+}
+
+/// <summary>The saved session: every open tab, in order.</summary>
+public sealed class SessionData
+{
+    public int Version { get; set; } = 1;
+    public List<SessionTab> Tabs { get; set; } = new List<SessionTab>();
+}
+
+/// <summary>
+/// Persists the open tabs (directory + title each) to session.json.
+/// Written temp-file + move so a crash mid-write never leaves a torn
+/// file. A missing, corrupt, or wrong-version file loads as null and
+/// the app just opens its default single tab — never crash, never
+/// drop the user into an error box.
+/// </summary>
+public sealed class SessionStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
+    };
+
+    private readonly string _sessionPath;
+
+    public SessionStore(string appDir)
+    {
+        _sessionPath = Path.Combine(appDir, "session.json");
+    }
+
+    public string SessionPath => _sessionPath;
+
+    public SessionData? Load()
+    {
+        try
+        {
+            if (!File.Exists(_sessionPath))
+                return null;
+            string json = File.ReadAllText(_sessionPath, Encoding.UTF8);
+            SessionData? data = JsonSerializer.Deserialize<SessionData>(json, JsonOptions);
+            if (data == null || data.Version != 1 || data.Tabs == null)
+                return null;
+            return data;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void Save(SessionData data)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(_sessionPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            string json = JsonSerializer.Serialize(data, JsonOptions);
+            string temp = _sessionPath + ".tmp";
+            File.WriteAllText(temp, json, Encoding.UTF8);
+            File.Move(temp, _sessionPath, overwrite: true);
+        }
+        catch
+        {
+            // Saving the session must never break the terminal.
+        }
+    }
+
+    /// <summary>
+    /// A tab whose shell exited gets " (exited)" appended to its
+    /// title on screen. That suffix must never be saved: a dead tab
+    /// restores with its live name, not the exited one.
+    /// </summary>
+    public static string StripExitedSuffix(string title)
+    {
+        const string suffix = " (exited)";
+        if (title.EndsWith(suffix, StringComparison.Ordinal))
+            return title.Substring(0, title.Length - suffix.Length);
+        return title;
+    }
+}
+
+/// <summary>
+/// Persists command history to history.txt: one command per line,
+/// escaped so backslashes and line breaks inside a command survive
+/// the round trip. Appended live on every submit; capped at the most
+/// recent 10,000 entries on load (the file is rewritten if trimmed).
+/// The store is dumb on purpose: dedup (skip empty and consecutive
+/// duplicates) lives in TerminalControl.SubmitInputLine, next to the
+/// in-session history it already keeps.
+/// </summary>
+public sealed class HistoryStore
+{
+    public const int MaxEntries = 10000;
+
+    private readonly string _historyPath;
+
+    public HistoryStore(string appDir)
+    {
+        _historyPath = Path.Combine(appDir, "history.txt");
+    }
+
+    public string HistoryPath => _historyPath;
+
+    public List<string> Load()
+    {
+        var entries = new List<string>();
+        try
+        {
+            if (!File.Exists(_historyPath))
+                return entries;
+            foreach (string rawLine in File.ReadLines(_historyPath, Encoding.UTF8))
+                entries.Add(Unescape(rawLine));
+        }
+        catch
+        {
+            return entries;
+        }
+        if (entries.Count > MaxEntries)
+        {
+            entries.RemoveRange(0, entries.Count - MaxEntries);
+            Rewrite(entries);
+        }
+        return entries;
+    }
+
+    public void Append(string command)
+    {
+        if (command.Length == 0)
+            return;
+        try
+        {
+            string? dir = Path.GetDirectoryName(_historyPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            File.AppendAllText(_historyPath, Escape(command) + "\n", Encoding.UTF8);
+        }
+        catch
+        {
+            // History must never break the terminal.
+        }
+    }
+
+    private void Rewrite(List<string> entries)
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            foreach (string entry in entries)
+            {
+                sb.Append(Escape(entry));
+                sb.Append('\n');
+            }
+            File.WriteAllText(_historyPath, sb.ToString(), Encoding.UTF8);
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>Escape one command to one line: \ -> \\, CR -> \r, LF -> \n.</summary>
+    public static string Escape(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (char c in value)
+        {
+            if (c == '\\')
+                sb.Append("\\\\");
+            else if (c == '\r')
+                sb.Append("\\r");
+            else if (c == '\n')
+                sb.Append("\\n");
+            else
+                sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Inverse of Escape. An unknown \x sequence is kept literally.</summary>
+    public static string Unescape(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c != '\\' || i + 1 >= value.Length)
+            {
+                sb.Append(c);
+                continue;
+            }
+            char next = value[i + 1];
+            if (next == '\\')
+            {
+                sb.Append('\\');
+                i++;
+            }
+            else if (next == 'r')
+            {
+                sb.Append('\r');
+                i++;
+            }
+            else if (next == 'n')
+            {
+                sb.Append('\n');
+                i++;
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
+    }
+}
