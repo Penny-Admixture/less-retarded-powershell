@@ -26,8 +26,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12 ~18:20 EST",
-  "local_commit": "875deda",
+  "last_updated": "2026-12-12 ~18:25 EST",
+  "local_commit": "75c7090",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -41,7 +41,7 @@
   "publish_exe_bytes": 279162,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "af67d8e4c42efba522ddc810a1d832505dbb8b5b",
+  "remote_push_sha": "7b8ebb8e9a0e4a959dc37d17d6557d410e5b74ff",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U2-pipe complete Dec 12 ~10:24 EST. Pipe-mode app staged on her PC (212090 B, sha256 36906147..., verified by dir + certutil, GUI never launched). ControlTest PASS 8/8: Ctrl+A selects whole session (205 lines), copy is literal grid text with prompt prefix on every prompt line. Break: Ctrl-C event sent, unproven to interrupt; 2.5 s escalation to kill+respawn. Per Penny 10:10 EST the two pipe-mode losses (no full-screen TUIs, no hidden password prompts) are NO loss to her. C: free ~8.5 GiB at stage time, down ~1.3 GB in ~10 min from something else on her PC (not this staging).",
@@ -271,8 +271,8 @@
       "name": "Stage U8 exe + .ico to the PC (direct overwrite, terminal not running)",
       "status": "done",
       "verified": "Tasklist confirmed LessRetardedPowershell.exe NOT running, so the exe went in directly (no .new.exe swap). Staged to C:/Users/llm_development/less-retarded-powershell/publish/: LessRetardedPowershell.exe 290938 B sha256 f56353e0c5b2d9e5671712719c5bc79861d9fd2d14e420469aed292f536079ef (fresh publish of U8-2 code, dotnet build 0 errors) and LessRetardedPowershell.ico 15820 B sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d, both hash-verified on the PC via certutil. GUI NOT launched. run.bat launches publish/LessRetardedPowershell.exe.",
-      "commit": "TBD",
-      "push": "TBD"
+      "commit": "75c7090",
+      "push": "7b8ebb8e9a0e4a959dc37d17d6557d410e5b74ff"
     }
   ],
   "pwsh_switch": {
