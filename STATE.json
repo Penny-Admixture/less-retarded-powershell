@@ -225,7 +225,9 @@
       "id": "U7-6",
       "name": "ControlTest harness extension + PC run + record file",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS; PC run pending (ship + run next in this unit)"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS; PC run pending (ship + run next in this unit)",
+      "commit": "a83f846",
+      "push": "10a9373840cc2284435b58bca383267981f2dba5"
     },
     {
       "id": "U7-7",
