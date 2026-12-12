@@ -258,6 +258,43 @@ internal static class Program
         return sb?.ToString() ?? string.Empty;
     }
 
+    // Diagnostic: log the live completion state so a cycling failure
+    // shows exactly what the control thinks the fragment, match list
+    // and index are (Run 2: Tab 4 failed with no visible cause).
+    private static void LogCompletionState(TerminalControl? control, string label)
+    {
+        if (control == null)
+            return;
+        Type t = typeof(TerminalControl);
+        object? frag = t.GetField("_completionFragment",
+            BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(control);
+        object? prefix = t.GetField("_completionPrefix",
+            BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(control);
+        object? index = t.GetField("_completionIndex",
+            BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(control);
+        var matches = t.GetField("_completionMatches",
+            BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(control) as IList;
+        var names = new List<string>();
+        if (matches != null)
+        {
+            foreach (object m in matches)
+            {
+                object? n = m.GetType().GetField("Name",
+                    BindingFlags.Public | BindingFlags.Instance)?.GetValue(m);
+                object? d = m.GetType().GetField("IsDirectory",
+                    BindingFlags.Public | BindingFlags.Instance)?.GetValue(m);
+                names.Add((n as string ?? "?") + (d is bool b && b ? "\\" : string.Empty));
+            }
+        }
+        Log("completion-state " + label + ": line='" + InputLine(control)
+            + "' atPrompt=" + AtPrompt(control)
+            + " cwd='" + control.CurrentDirectory + "'"
+            + " fragment='" + (frag as string ?? "<null>") + "'"
+            + " prefix='" + (prefix as string ?? "<null>") + "'"
+            + " index=" + (index?.ToString() ?? "?")
+            + " matches=[" + string.Join(", ", names) + "]");
+    }
+
     private static void Step()
     {
         if (_finished || _control == null)
@@ -413,6 +450,7 @@ internal static class Program
                 {
                     TypeText(_control, "ap");
                     PressKey(_control, Keys.Tab);
+                    LogCompletionState(_control, "after Tab 1");
                     Check(InputLine(_control) == "apple.txt",
                         "completion: Tab 1 gives apple.txt (first alphabetical match)");
                     _step = 22;
@@ -426,24 +464,28 @@ internal static class Program
                 break;
             case 22:
                 PressKey(_control, Keys.Tab);
+                LogCompletionState(_control, "after Tab 2");
                 Check(InputLine(_control) == @"apples\",
                     "completion: Tab 2 gives apples\\ (directory match appends backslash)");
                 _step = 23;
                 break;
             case 23:
                 PressKey(_control, Keys.Tab);
+                LogCompletionState(_control, "after Tab 3");
                 Check(InputLine(_control) == "apricot.txt",
                     "completion: Tab 3 gives apricot.txt");
                 _step = 24;
                 break;
             case 24:
                 PressKey(_control, Keys.Tab);
+                LogCompletionState(_control, "after Tab 4");
                 Check(InputLine(_control) == "avocado.txt",
                     "completion: Tab 4 gives avocado.txt");
                 _step = 25;
                 break;
             case 25:
                 PressKey(_control, Keys.Tab);
+                LogCompletionState(_control, "after Tab 5");
                 Check(InputLine(_control) == "apple.txt",
                     "completion: Tab 5 wraps around to apple.txt");
                 _step = 26;
@@ -486,6 +528,15 @@ internal static class Program
                 new SessionStore(_appTestDir).Save(fixture);
                 _mainForm = new MainForm();
                 Log("MainForm created handle=" + _mainForm.Handle);
+                // Force each terminal's handle: a non-selected tab
+                // page's handle is created lazily, so its shell would
+                // otherwise never start and the prompt wait below
+                // would time out (Run 2). Touching Handle starts it.
+                foreach (var tab in GetMainFormTabs())
+                {
+                    IntPtr th = tab.term.Handle;
+                    Log("MainForm tab '" + tab.page.Text + "' terminal handle=" + th);
+                }
                 _step = 31;
                 _deadline = DateTime.UtcNow.AddSeconds(30);
                 break;
@@ -509,7 +560,10 @@ internal static class Program
                     }
                     else if (DateTime.UtcNow > _deadline)
                     {
-                        Log("FAIL: MainForm terminals not at prompt within 30 s (tabs=" + tabs.Count + ")");
+                        string states = string.Empty;
+                        foreach (var tab in tabs)
+                            states += " '" + tab.page.Text + "' atPrompt=" + AtPrompt(tab.term);
+                        Log("FAIL: MainForm terminals not at prompt within 30 s (tabs=" + tabs.Count + states + ")");
                         _failures++;
                         Finish();
                     }
