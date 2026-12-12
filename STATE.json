@@ -193,7 +193,9 @@
       "id": "U7-2",
       "name": "TerminalControl integration (starting directory, current-directory tracking, history seed/append) + PipeSession working-directory parameter",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest (AppState.cs linked in); StoreTest still PASS"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest (AppState.cs linked in); StoreTest still PASS",
+      "commit": "4e4fc00",
+      "push": "1e7a599306fb3412239766e3b510b8aec2b8d9e7"
     },
     {
       "id": "U7-3",
