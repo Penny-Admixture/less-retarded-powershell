@@ -260,6 +260,41 @@ not retarded.
   fail), O5 sfc/DISM, O6 ProcMon trace — all need Penny's word —
   or the unchosen pipe-fallback terminal mode (no ConPTY at all,
   the only code-side workaround left that could work).
+- U1-bundled (authorized Penny, Dec 12, 2026 ~08:47 EST — "Bundle
+  WezTerm's ConPTY fix"): do what WezTerm does. WezTerm uses ConPTY
+  too, same API — but it ships its own OpenConsole.exe + conpty.dll
+  (Microsoft's out-of-band ConPTY package) and uses THAT as the
+  console host instead of the inbox conhost.exe. CORRECTION to the
+  U1-pwsh verdict above: pipe-fallback is NOT the only code-side
+  workaround — the bundled-host route is a second one, and a better
+  one (keeps a real console: proper prompt, PSReadLine, colors,
+  Ctrl+C). Microsoft publishes the pair as NuGet package
+  Microsoft.Windows.Console.ConPTY (MIT); it is the documented
+  escape hatch for an inbox conhost with a defect.
+  Changes: (1) fetch the pinned package (1.25.261109001), extract
+  conpty.dll + OpenConsole.exe into native/conpty/ (binaries NOT
+  committed — the push path rejects binary content; README +
+  LICENSE.txt + fetch-conpty.sh are tracked, binaries re-fetch
+  from NuGet and ship to the PC via the file shipper);
+  (2) ConPtySession loads conpty.dll from beside the exe via
+  NativeLibrary.Load and resolves Create/Close/ResizePseudoConsole
+  from it, falling back to kernel32 only when the bundled DLL is
+  absent; app sets SetErrorMode SEM_NOGPFAULTERRORBOX at startup
+  so a faulting child can never pop a GUI dialog on her desktop;
+  (3) MsConPtyTest gains a `bundled` mode (same protocol, pwsh,
+  marker MARKER_BUNDLED) that loads the bundled conpty.dll the
+  same way the app will, and sets the error mode FIRST;
+  (4) build-publish.bat copies the two native files into publish\
+  when present, so they ship next to the exe.
+  Verify: headless MsConPtyTest `bundled` run on her PC via the
+  road, detached, output to a file — success is bytes > 0 and
+  MARKER_BUNDLED coming back. If it still returns zero bytes,
+  report that plainly: the break is deeper than the host. Then
+  stage exe + conpty.dll + OpenConsole.exe in publish\ on her PC;
+  she runs the app herself via run.bat when ready. NEVER launch
+  the GUI app on her PC; NEVER run a ConPTY-child test without
+  the error-mode suppression (the ~08:35 EST dialogs were the
+  previous worker's test missing SEM_NOGPFAULTERRORBOX).
 - U2 (next): full taskbar treatment (AppUserModelID at process start,
   unique icon, window identity, Start Menu shortcut) + app icon file.
 - U3: Find (Ctrl+F) in the current tab's scrollback.

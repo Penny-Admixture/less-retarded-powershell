@@ -4,3 +4,5 @@ publish/
 .vs/
 *.user
 *.suo
+native/conpty/conpty.dll
+native/conpty/OpenConsole.exe
