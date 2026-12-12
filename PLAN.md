@@ -136,12 +136,62 @@ not retarded.
   on the VM at ~/workspace/dotnet (8.0.428); the tarball download took
   ~97 s at ~2.4 MB/s and tar's chown errors were cosmetic (the SDK
   runs fine).
-  REMAINING for U1: ship the exe + run.bat to her PC via the road,
-  launch on her PC, and smoke-check the selection path: run a command
-  that prints 2000 lines, scroll to the top, Ctrl+A, Ctrl+C, paste into
-  a file and count the lines — all 2000 must be there. Right-click must
-  show the menu and must NOT paste. Say plainly what was verified and
-  what needs her eyes.
+  SHIPPED + PUSHED Dec 12, 2026: local commit d7db8cb, remote main
+  a00989743a43de55acf6b053598c87354b3beb2b, then a STATE.json follow-up
+  0f1cb18 / b1b7214b6293c7a3f57f5acf86ad6a22f09503ea. Exe + run.bat +
+  build-publish.bat shipped to her PC via the road (exe byte-exact,
+  189,562 B). Launch attempted; the road 502'd mid-launch and the
+  launch double-delivered (two instances, PID 19104 and 35172); the
+  duplicate was killed, one instance (PID 19104) left running.
+- U1 FIX ROUND (Penny, Dec 12, 2026 ~06:09 EST — three fixes, same unit
+  round, do all three):
+  - FIX 1 NO PROMPT: the window opens with its tab bar but the content
+    area is black/empty — no PowerShell prompt visible. Debug and fix:
+    ConPTY output must actually render and the prompt must be visible
+    on launch. Reproduce on her PC and verify with a real check
+    (screenshot or live run) that the prompt appears.
+  - FIX 2 LOOK: look EXACTLY like Penny Marie Notebook and Immortal
+    Clipboard — full true transparency, ghostly white hints of outlines,
+    the 1990s clear-electronics look. Read
+    ~/workspace/lux-ferens-2/design-references/UI-AESTHETIC.md and the
+    reference image
+    ~/workspace/lux-ferens-2/design-references/lux-ferens-ui-reference-immutable-clipboard-20261130.png.
+    Rules from her canon: mostly transparent by default; a region going
+    opaque means stuff going on; text that must be read sits on a wash
+    of opaqueness. Apply to the whole app: window, tabs, menus,
+    everything. WinForms implementation: TransparencyKey (color key) for
+    the fully transparent shell + form Opacity ~0.88 for the constant
+    alpha (LWA_COLORKEY | LWA_ALPHA); the terminal text area paints a
+    dark wash so text stays readable; tabs are owner-drawn (dark wash +
+    ghostly hairline + white text); menus get a dark wash + ghostly
+    hairline + layered alpha; the title bar goes dark via
+    DwmSetWindowAttribute caption/text color (custom-drawn title bar is
+    a follow-up, not this round).
+  - FIX 3 SIZE: default window much bigger, like her WezTerm. Check her
+    WezTerm config at %USERPROFILE%\.wezterm.lua and
+    %APPDATA%\wezterm\wezterm.lua for initial_cols / initial_rows or
+    window size and match it. If no config is found at those paths,
+    default to a large window (about 85% of the screen on her 3840x2160
+    display). Never a small default window again.
+  Verify: rebuild, republish, reship, relaunch on her PC, screenshot at
+  launch (the window is foreground then) showing the prompt, the ghost
+  look, and the big window; read the per-tab log for the new diagnostic
+  lines proving output flow. Commit + push after the round.
+  BUILT Dec 12, 2026: `dotnet build` 0 errors, 0 warnings; `dotnet
+  publish` produced publish/LessRetardedPowershell.exe (201,338 B).
+  Changes in this round: double-tab fix (handler attached after the
+  first NewTab), ConPTY CreatePseudoConsole HRESULT fix, OnVisibleChanged
+  size sync, per-tab .diag diagnostics (session start, first output
+  preview, reader lifecycle, process exit), ghost look (TransparencyKey
+  shell + Opacity 0.88, dark wash terminal area, owner-drawn tabs,
+  ghostly hairline outlines, soft selection wash, custom ghost
+  scrollbar, dark translucent menus, dark title bar), big window
+  (WezTerm config scan at runtime, 85% of screen fallback).
+  PC verification pending: kill the old instance (PID 19104) first (the
+  running exe locks the file), reship, relaunch, screenshot, read the
+  .diag file.
+  DISK: C: is at ~20.7 GB free (her clear landed); F: is at 0 GB free,
+  so write nothing to F:.
 - U2 (next): full taskbar treatment (AppUserModelID at process start,
   unique icon, window identity, Start Menu shortcut) + app icon file.
 - U3: Find (Ctrl+F) in the current tab's scrollback.
@@ -164,3 +214,31 @@ not retarded.
   performed; the remote push goes through the MCP push-files path, and the
   head SHA above is used only as a read reference. Reported to the parent
   agent for the record.
+- 2026-12-12 ~06:06 EST, NO-PROMPT diagnosis (before the fix round):
+  the app process (PID 19104) runs; its ConPTY child powershell.exe
+  (PID 8336, command line exactly the app's shell command) is ALIVE and
+  attached (a conhost --headless child exists too). The per-tab log is
+  header-only (144 B), which proves nothing scrolled off but does not
+  prove output is absent (nothing scrolls off until the screen fills).
+  The launch double-delivered, so there were two powershell children
+  (8336 and 13676) and two conhosts (51x13 and 10x5 — the ConPTY is
+  created at the control's pre-layout size, then resized on layout).
+  The 10x5 conhost matches the ComputeGridSize minimums, i.e. a session
+  started while its control was ~0x0.
+- 2026-12-12 ~06:09 EST, DOUBLE-TAB BUG (found during the diagnosis):
+  MainForm attached SelectedIndexChanged BEFORE adding the "+" tab, so
+  adding the "+" tab fired the handler, which called NewTab(), and then
+  the constructor's explicit NewTab() created a SECOND tab. The app
+  opened with two PowerShell tabs (and two ConPTY sessions) instead of
+  one. Fix: attach the handler after the first NewTab(). This is fixed
+  in the U1 fix round.
+- 2026-12-12 ~06:09 EST, WEZTERM CONFIG: %USERPROFILE%\.wezterm.lua
+  EXISTS; %APPDATA%\wezterm\wezterm.lua does NOT exist. The config has
+  NO initial_cols / initial_rows (findstr over the whole file found
+  only window_padding). It uses pwsh.exe -NoLogo as default_prog,
+  scrollback_lines 20000, font Inconsolata / Droid Sans Mono / Fira
+  Code at 13.0, and a Ctrl+Shift+A "copy entire scrollback" handler.
+  Per the fix-round spec, with no initial_cols/rows the app defaults
+  to ~85% of the screen (3264x1836 on her 3840x2160 display), and the
+  app also scans the WezTerm config at runtime so a future
+  initial_cols/rows setting is honoured.

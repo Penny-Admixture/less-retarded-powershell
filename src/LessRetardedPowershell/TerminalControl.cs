@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -14,6 +15,11 @@ namespace LessRetardedPowershell;
 /// scrollback, logs the full transcript, and implements Penny's selection
 /// and mouse rules. All screen state lives on the UI thread; the ConPTY
 /// reader thread only marshals decoded text in via BeginInvoke.
+///
+/// Look (Penny, Dec 12 2026): the ghost / clear-electronics house style.
+/// The terminal text area paints a dark wash so text stays readable over
+/// any wallpaper; the shell around it is transparent; outlines are
+/// ghostly white hairlines; selection is a soft light wash.
 /// </summary>
 public sealed class TerminalControl : Control
 {
@@ -47,6 +53,11 @@ public sealed class TerminalControl : Control
     private static readonly Color DefaultFore = Color.FromArgb(204, 204, 204);
     private static readonly Color DefaultBack = Color.Black;
 
+    // Ghost look: the wash the text sits on, and the hairline outline.
+    public static readonly Color WashColor = Color.FromArgb(10, 14, 20);
+    private static readonly Color GhostOutline = Color.FromArgb(150, 150, 150);
+    private static readonly Color SelectionWash = Color.FromArgb(70, 255, 255, 255);
+
     private static readonly Color[] Palette = new Color[]
     {
         Color.FromArgb(0, 0, 0),       // 0 black
@@ -68,14 +79,15 @@ public sealed class TerminalControl : Control
     };
 
     private const string ShellCommand = "powershell.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+    private const int ScrollbarWidth = 12;
 
     private readonly ConPtySession _session = new ConPtySession();
     private readonly List<Line> _scrollback = new List<Line>();
     private readonly List<Line> _screen = new List<Line>();
-    private readonly VScrollBar _scroll = new VScrollBar();
     private readonly ContextMenuStrip _menu = new ContextMenuStrip();
     private readonly Font _font;
     private readonly StreamWriter? _logWriter;
+    private StreamWriter? _diagWriter;
 
     private Thread? _readerThread;
     private int _rows = 24;
@@ -88,6 +100,7 @@ public sealed class TerminalControl : Control
     private bool _sessionStarted;
     private bool _exited;
     private int _exitCode;
+    private bool _firstOutputLogged;
 
     // SGR state.
     private int _fgIndex = -1;
@@ -112,6 +125,11 @@ public sealed class TerminalControl : Control
     private int _scrollOffset;
     private bool _followBottom = true;
 
+    // Custom ghost scrollbar drag state.
+    private bool _scrollDragging;
+    private int _scrollDragStartY;
+    private int _scrollDragStartOffset;
+
     // Selection, in document coordinates (row, col).
     private bool _hasSelection;
     private int _selAnchorRow;
@@ -126,6 +144,10 @@ public sealed class TerminalControl : Control
 
     public bool IsExited => _exited;
 
+    public int CharWidth => _charWidth;
+
+    public int LineHeight => _lineHeight;
+
     public event EventHandler? ProcessExited;
 
     public TerminalControl()
@@ -135,19 +157,11 @@ public sealed class TerminalControl : Control
             | ControlStyles.OptimizedDoubleBuffer
             | ControlStyles.Selectable, true);
         TabStop = true;
-        BackColor = DefaultBack;
+        BackColor = WashColor;
         ForeColor = DefaultFore;
 
         _font = PickMonoFont();
-
-        _scroll.Dock = DockStyle.Right;
-        _scroll.ValueChanged += (s, e) =>
-        {
-            _scrollOffset = _scroll.Value;
-            _followBottom = _scrollOffset >= MaxOffset();
-            Invalidate();
-        };
-        Controls.Add(_scroll);
+        GhostMenus.Apply(_menu);
 
         // Per-tab log: one file per session, named with the session start
         // date-time. The app never deletes or rotates these logs.
@@ -196,6 +210,26 @@ public sealed class TerminalControl : Control
         return new Font(FontFamily.GenericMonospace, 12f);
     }
 
+    // Diagnostics go to a separate file next to the log
+    // (<log>.diag) so the transcript stays clean. They exist so a
+    // no-output failure can be proven from disk instead of guessed at.
+    private void LogDiag(string message)
+    {
+        try
+        {
+            if (_diagWriter == null)
+            {
+                _diagWriter = new StreamWriter(LogPath + ".diag", append: false, Encoding.UTF8);
+                _diagWriter.AutoFlush = true;
+            }
+            _diagWriter.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)
+                + " " + message);
+        }
+        catch
+        {
+        }
+    }
+
     private int MaxOffset()
     {
         return _scrollback.Count;
@@ -239,18 +273,49 @@ public sealed class TerminalControl : Control
         }
     }
 
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible)
+            return;
+        // The handle can be created before layout finishes, which starts
+        // the ConPTY at a small pre-layout size. When the control becomes
+        // visible it has its laid-out size: sync the session to it.
+        if (!_sessionStarted)
+        {
+            _sessionStarted = true;
+            StartSession();
+            return;
+        }
+        int oldRows = _rows;
+        int oldCols = _cols;
+        ComputeGridSize();
+        if (_rows != oldRows || _cols != oldCols)
+        {
+            ResizeScreen(_rows, _cols);
+            _session.Resize((short)_cols, (short)_rows);
+            LogDiag("visible-resize cols=" + _cols + " rows=" + _rows);
+        }
+        UpdateScrollbar();
+        Invalidate();
+    }
+
     private void StartSession()
     {
         ComputeGridSize();
+        LogDiag("session-start cols=" + _cols + " rows=" + _rows
+            + " client=" + ClientSize.Width + "x" + ClientSize.Height);
         try
         {
             _session.Start(ShellCommand, (short)_cols, (short)_rows);
         }
         catch (Exception ex)
         {
+            LogDiag("session-start-failed: " + ex.Message);
             AppendNote("Could not start PowerShell: " + ex.Message);
             return;
         }
+        LogDiag("session-started");
         _readerThread = new Thread(ReaderLoop);
         _readerThread.IsBackground = true;
         _readerThread.Start();
@@ -258,6 +323,7 @@ public sealed class TerminalControl : Control
 
     private void ReaderLoop()
     {
+        LogDiag("reader-started");
         var buffer = new byte[4096];
         var decoder = Encoding.UTF8.GetDecoder();
         var chars = new char[4096];
@@ -267,37 +333,46 @@ public sealed class TerminalControl : Control
             {
                 int read = _session.OutputStream.Read(buffer, 0, buffer.Length);
                 if (read <= 0)
+                {
+                    LogDiag("reader-pipe-closed read=" + read);
                     break;
+                }
                 int count = decoder.GetChars(buffer, 0, read, chars, 0, false);
                 if (count <= 0)
                     continue;
                 string text = new string(chars, 0, count);
                 if (IsDisposed || !IsHandleCreated)
+                {
+                    LogDiag("reader-abort disposed-or-no-handle");
                     return;
+                }
                 try
                 {
                     BeginInvoke(new Action<string>(AppendText), text);
                 }
-                catch
+                catch (Exception ex)
                 {
+                    LogDiag("reader-begininvoke-failed: " + ex.Message);
                     return;
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Pipe broken: the child exited.
+            LogDiag("reader-exception: " + ex.GetType().Name + " " + ex.Message);
         }
         finally
         {
+            LogDiag("reader-exiting");
             if (!IsDisposed && IsHandleCreated)
             {
                 try
                 {
                     BeginInvoke(new Action(OnProcessExited));
                 }
-                catch
+                catch (Exception ex)
                 {
+                    LogDiag("reader-exit-begininvoke-failed: " + ex.Message);
                 }
             }
         }
@@ -309,6 +384,7 @@ public sealed class TerminalControl : Control
             return;
         _exited = true;
         _exitCode = _session.GetExitCode();
+        LogDiag("process-exited code=" + _exitCode);
         AppendNote("[process exited, code " + _exitCode + "]");
         ProcessExited?.Invoke(this, EventArgs.Empty);
     }
@@ -332,7 +408,7 @@ public sealed class TerminalControl : Control
             _charWidth = Math.Max(4, charSize.Width);
             _lineHeight = Math.Max(8, _font.Height);
         }
-        int gridWidth = Math.Max(1, ClientSize.Width - _scroll.Width);
+        int gridWidth = Math.Max(1, ClientSize.Width - ScrollbarWidth);
         int gridHeight = Math.Max(1, ClientSize.Height);
         _cols = Math.Max(10, gridWidth / _charWidth);
         _rows = Math.Max(5, gridHeight / _lineHeight);
@@ -389,21 +465,24 @@ public sealed class TerminalControl : Control
     private void UpdateScrollbar()
     {
         int max = MaxOffset();
-        _scroll.Minimum = 0;
-        _scroll.Maximum = max + _rows - 1;
-        _scroll.LargeChange = _rows;
-        _scroll.SmallChange = 1;
         if (_followBottom)
             _scrollOffset = max;
         _scrollOffset = Math.Max(0, Math.Min(_scrollOffset, max));
-        _scroll.Value = Math.Max(_scroll.Minimum,
-            Math.Min(_scrollOffset, _scroll.Maximum - _scroll.LargeChange + 1));
+        Invalidate();
     }
 
     // ---------- VT parser ----------
 
     private void AppendText(string text)
     {
+        if (!_firstOutputLogged)
+        {
+            _firstOutputLogged = true;
+            string preview = text.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\x1b", "\\e");
+            if (preview.Length > 120)
+                preview = preview.Substring(0, 120);
+            LogDiag("first-output chars=" + text.Length + " preview=" + preview);
+        }
         foreach (char c in text)
             FeedChar(c);
         AfterOutputChanged();
@@ -821,7 +900,7 @@ public sealed class TerminalControl : Control
         if (_bgRgb.HasValue)
             return _bgRgb.Value;
         if (_bgIndex < 0)
-            return DefaultBack;
+            return WashColor;
         return Palette[_bgIndex];
     }
 
@@ -834,7 +913,7 @@ public sealed class TerminalControl : Control
         }
         Line line = _screen[_cursorRow];
         while (line.Cells.Count <= _cursorCol)
-            line.Cells.Add(new Cell { Fore = DefaultFore, Back = DefaultBack });
+            line.Cells.Add(new Cell { Fore = DefaultFore, Back = WashColor });
         Cell cell = line.Cells[_cursorCol];
         cell.Ch = c;
         cell.Fore = EffectiveFore();
@@ -988,7 +1067,7 @@ public sealed class TerminalControl : Control
     {
         Line line = _screen[_cursorRow];
         while (line.Cells.Count < _cursorCol)
-            line.Cells.Add(new Cell { Fore = DefaultFore, Back = DefaultBack });
+            line.Cells.Add(new Cell { Fore = DefaultFore, Back = WashColor });
         for (int i = 0; i < count && line.Cells.Count < _cols; i++)
             line.Cells.Insert(_cursorCol, new Cell { Fore = EffectiveFore(), Back = EffectiveBack() });
     }
@@ -999,9 +1078,9 @@ public sealed class TerminalControl : Control
     {
         base.OnPaint(e);
         Graphics g = e.Graphics;
-        g.FillRectangle(Brushes.Black, ClientRectangle);
+        using (Brush wash = new SolidBrush(WashColor))
+            g.FillRectangle(wash, ClientRectangle);
 
-        int gridWidth = Math.Max(1, ClientSize.Width - _scroll.Width);
         int visibleRows = Math.Max(0, Math.Min(_rows, TotalRows() - _scrollOffset));
         for (int i = 0; i < visibleRows; i++)
         {
@@ -1010,6 +1089,12 @@ public sealed class TerminalControl : Control
             int y = i * _lineHeight;
             DrawLine(g, line, y, docRow);
         }
+
+        DrawScrollbar(g);
+
+        // Ghostly hairline around the terminal panel.
+        using (Pen outline = new Pen(GhostOutline))
+            g.DrawRectangle(outline, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
 
         // Cursor: reverse video on the cursor cell, when the session is
         // alive and the control has focus.
@@ -1029,8 +1114,6 @@ public sealed class TerminalControl : Control
                     TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             }
         }
-
-        _ = gridWidth;
     }
 
     private void DrawLine(Graphics g, Line line, int y, int docRow)
@@ -1050,7 +1133,7 @@ public sealed class TerminalControl : Control
             }
             int runWidth = (runEnd - col) * _charWidth;
             int x = col * _charWidth;
-            if (first.Back != DefaultBack)
+            if (first.Back != WashColor && first.Back != DefaultBack)
             {
                 using (Brush b = new SolidBrush(first.Back))
                     g.FillRectangle(b, x, y, runWidth, _lineHeight);
@@ -1064,7 +1147,8 @@ public sealed class TerminalControl : Control
             col = runEnd;
         }
 
-        // Selection highlight on this row.
+        // Selection highlight on this row: a soft light wash, not a
+        // solid fill. The selected text stays white on top of it.
         if (_hasSelection)
         {
             (int startRow, int startCol, int endRow, int endCol) = NormalizedSelection();
@@ -1077,12 +1161,13 @@ public sealed class TerminalControl : Control
                 {
                     int x = selStart * _charWidth;
                     int w = (selEnd - selStart) * _charWidth;
-                    g.FillRectangle(SystemBrushes.Highlight, x, y, w, _lineHeight);
+                    using (Brush b = new SolidBrush(SelectionWash))
+                        g.FillRectangle(b, x, y, w, _lineHeight);
                     string text = LineTextRange(line, selStart, selEnd);
                     if (text.Length > 0)
                     {
                         TextRenderer.DrawText(g, text, _font,
-                            new Point(x, y), SystemColors.HighlightText,
+                            new Point(x, y), Color.White,
                             TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                     }
                 }
@@ -1101,6 +1186,85 @@ public sealed class TerminalControl : Control
         for (int i = startCol; i < endCol; i++)
             sb.Append(line.Cells[i].Ch);
         return sb.ToString();
+    }
+
+    // ---------- ghost scrollbar ----------
+
+    private Rectangle ScrollbarTrack()
+    {
+        return new Rectangle(ClientSize.Width - ScrollbarWidth, 0,
+            ScrollbarWidth, Math.Max(0, ClientSize.Height));
+    }
+
+    private Rectangle ScrollbarThumb()
+    {
+        Rectangle track = ScrollbarTrack();
+        int max = MaxOffset();
+        if (max <= 0 || track.Height <= 0)
+            return track;
+        int thumbHeight = Math.Max(20, track.Height * _rows / Math.Max(1, TotalRows()));
+        thumbHeight = Math.Min(thumbHeight, track.Height);
+        int travel = track.Height - thumbHeight;
+        int thumbY = travel * _scrollOffset / max;
+        return new Rectangle(track.X, thumbY, track.Width, thumbHeight);
+    }
+
+    private void DrawScrollbar(Graphics g)
+    {
+        Rectangle track = ScrollbarTrack();
+        if (track.Width <= 0 || track.Height <= 0)
+            return;
+        // Faint hairline on the track's left edge; the track itself is
+        // the wash showing through.
+        using (Pen outline = new Pen(GhostOutline))
+            g.DrawLine(outline, track.X, 0, track.X, track.Height);
+        Rectangle thumb = ScrollbarThumb();
+        using (Brush b = new SolidBrush(Color.FromArgb(90, 255, 255, 255)))
+            g.FillRectangle(b, thumb);
+        using (Pen outline = new Pen(GhostOutline))
+            g.DrawRectangle(outline, thumb.X, thumb.Y, thumb.Width - 1, thumb.Height - 1);
+    }
+
+    private void ScrollbarMouseDown(Point p)
+    {
+        Rectangle thumb = ScrollbarThumb();
+        if (thumb.Contains(p))
+        {
+            _scrollDragging = true;
+            _scrollDragStartY = p.Y;
+            _scrollDragStartOffset = _scrollOffset;
+            Capture = true;
+            return;
+        }
+        // Click on the track pages up or down.
+        if (p.Y < thumb.Y)
+        {
+            _scrollOffset = Math.Max(0, _scrollOffset - _rows);
+        }
+        else
+        {
+            _scrollOffset = Math.Min(MaxOffset(), _scrollOffset + _rows);
+        }
+        _followBottom = _scrollOffset >= MaxOffset();
+        UpdateScrollbar();
+        Invalidate();
+    }
+
+    private void ScrollbarMouseMove(Point p)
+    {
+        if (!_scrollDragging)
+            return;
+        Rectangle track = ScrollbarTrack();
+        Rectangle thumb = ScrollbarThumb();
+        int travel = Math.Max(1, track.Height - thumb.Height);
+        int max = MaxOffset();
+        if (max <= 0)
+            return;
+        int delta = (p.Y - _scrollDragStartY) * max / travel;
+        _scrollOffset = Math.Max(0, Math.Min(_scrollDragStartOffset + delta, max));
+        _followBottom = _scrollOffset >= max;
+        UpdateScrollbar();
+        Invalidate();
     }
 
     // ---------- selection ----------
@@ -1213,13 +1377,11 @@ public sealed class TerminalControl : Control
 
     private (int docRow, int col) PointToCell(Point p)
     {
-        int gridWidth = Math.Max(1, ClientSize.Width - _scroll.Width);
         int col = p.X / _charWidth;
         col = Math.Max(0, Math.Min(col, _cols));
         int row = p.Y / _lineHeight;
         int docRow = _scrollOffset + row;
         docRow = Math.Max(0, Math.Min(docRow, TotalRows() - 1));
-        _ = gridWidth;
         return (docRow, col);
     }
 
@@ -1234,6 +1396,11 @@ public sealed class TerminalControl : Control
         }
         if (e.Button != MouseButtons.Left)
             return;
+        if (e.X >= ClientSize.Width - ScrollbarWidth)
+        {
+            ScrollbarMouseDown(e.Location);
+            return;
+        }
         (int docRow, int col) = PointToCell(e.Location);
         if (e.Clicks == 2)
         {
@@ -1259,6 +1426,11 @@ public sealed class TerminalControl : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_scrollDragging)
+        {
+            ScrollbarMouseMove(e.Location);
+            return;
+        }
         if (!_selecting)
             return;
         (int docRow, int col) = PointToCell(e.Location);
@@ -1285,6 +1457,7 @@ public sealed class TerminalControl : Control
         base.OnMouseUp(e);
         if (e.Button == MouseButtons.Left)
         {
+            _scrollDragging = false;
             _selecting = false;
             Capture = false;
             // A bare click clears the selection.
@@ -1363,6 +1536,7 @@ public sealed class TerminalControl : Control
             // Right-click ON selected text: Copy and Select All only.
             // No Cut anywhere: you cannot cut the past out of a shell.
             var copy = new ToolStripMenuItem("Copy");
+            copy.ForeColor = Color.White;
             copy.Click += (s, e) => CopySelection();
             _menu.Items.Add(copy);
         }
@@ -1371,11 +1545,13 @@ public sealed class TerminalControl : Control
             // Right-click with no selection (for example at the prompt):
             // Paste and Select All. Right-click itself never pastes.
             var paste = new ToolStripMenuItem("Paste");
+            paste.ForeColor = Color.White;
             paste.Enabled = Clipboard.ContainsText();
             paste.Click += (s, e) => PasteFromClipboard();
             _menu.Items.Add(paste);
         }
         var selectAll = new ToolStripMenuItem("Select All");
+        selectAll.ForeColor = Color.White;
         selectAll.Click += (s, e) => SelectAll();
         _menu.Items.Add(selectAll);
         _menu.Show(this, location);
@@ -1579,6 +1755,14 @@ public sealed class TerminalControl : Control
                 catch
                 {
                 }
+            }
+            try
+            {
+                _diagWriter?.Flush();
+                _diagWriter?.Dispose();
+            }
+            catch
+            {
             }
             _font.Dispose();
         }

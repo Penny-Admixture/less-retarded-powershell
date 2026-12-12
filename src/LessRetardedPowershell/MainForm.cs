@@ -1,19 +1,92 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace LessRetardedPowershell;
+
+/// <summary>
+/// Ghost menu styling: dark wash, white text, ghostly hairline outlines,
+/// and a layered alpha so the menu is translucent like the rest of the app.
+/// </summary>
+internal static class GhostMenus
+{
+    private const int GwlExStyle = -20;
+    private const int WsExLayered = 0x00080000;
+    private const int LwaAlpha = 0x00000002;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    private sealed class GhostColorTable : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => TerminalControl.WashColor;
+        public override Color MenuBorder => Color.FromArgb(150, 150, 150);
+        public override Color MenuItemBorder => Color.FromArgb(150, 150, 150);
+        public override Color MenuItemSelected => Color.FromArgb(42, 52, 68);
+        public override Color MenuItemSelectedGradientBegin => Color.FromArgb(42, 52, 68);
+        public override Color MenuItemSelectedGradientEnd => Color.FromArgb(42, 52, 68);
+        public override Color MenuItemPressedGradientBegin => Color.FromArgb(58, 70, 90);
+        public override Color MenuItemPressedGradientEnd => Color.FromArgb(58, 70, 90);
+        public override Color ImageMarginGradientBegin => TerminalControl.WashColor;
+        public override Color ImageMarginGradientMiddle => TerminalControl.WashColor;
+        public override Color ImageMarginGradientEnd => TerminalControl.WashColor;
+        public override Color SeparatorDark => Color.FromArgb(150, 150, 150);
+        public override Color SeparatorLight => TerminalControl.WashColor;
+    }
+
+    public static void Apply(ContextMenuStrip menu)
+    {
+        menu.BackColor = TerminalControl.WashColor;
+        menu.ForeColor = Color.White;
+        menu.Renderer = new ToolStripProfessionalRenderer(new GhostColorTable());
+        menu.Opened += (s, e) =>
+        {
+            try
+            {
+                IntPtr handle = menu.Handle;
+                int style = GetWindowLong(handle, GwlExStyle);
+                SetWindowLong(handle, GwlExStyle, style | WsExLayered);
+                SetLayeredWindowAttributes(handle, 0, 235, LwaAlpha);
+            }
+            catch
+            {
+                // A solid dark menu is an acceptable fallback.
+            }
+        };
+    }
+}
 
 /// <summary>
 /// Main window: a tab control with one PowerShell tab per page, plus a
 /// "+" tab that opens a new tab. Tab shortcuts live here (KeyPreview):
 /// Ctrl+T new tab, Ctrl+W close tab, Ctrl+Tab / Ctrl+Shift+Tab switch.
 /// Right-clicking a tab name shows the tab menu.
+///
+/// Look: the ghost / clear-electronics house style. The window shell is
+/// fully transparent (TransparencyKey), the whole window runs at ~0.88
+/// opacity, the terminal area is a dark wash, tabs are owner-drawn with
+/// ghostly hairline outlines, and the title bar is darkened via DWM.
+/// Size: her WezTerm initial_cols/initial_rows when the config has them,
+/// otherwise ~85% of the primary screen.
 /// </summary>
 public sealed class MainForm : Form
 {
     private const string ShellCommand = "powershell.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
+
+    [DllImport("dwmapi.dll", SetLastError = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hWnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     private readonly TabControl _tabs = new TabControl();
     private readonly TabPage _plusTab = new TabPage("+");
@@ -23,11 +96,20 @@ public sealed class MainForm : Form
     {
         Text = "Less Retarded Powershell";
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new System.Drawing.Size(1000, 650);
-        KeyPreview = true;
+
+        // Ghost shell: the form background is the transparency key
+        // (fully see-through); everything else runs at 0.88 opacity.
+        TransparencyKey = Color.Fuchsia;
+        BackColor = Color.Fuchsia;
+        Opacity = 0.88;
+
+        Size = DefaultWindowSize();
 
         _tabs.Dock = DockStyle.Fill;
-        _tabs.SelectedIndexChanged += Tabs_SelectedIndexChanged;
+        _tabs.BackColor = Color.Fuchsia;
+        _tabs.ForeColor = Color.White;
+        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+        _tabs.DrawItem += Tabs_DrawItem;
         _tabs.MouseDown += Tabs_MouseDown;
         _tabs.TabPages.Add(_plusTab);
         Controls.Add(_tabs);
@@ -35,6 +117,111 @@ public sealed class MainForm : Form
         KeyDown += MainForm_KeyDown;
 
         NewTab();
+
+        // Attach the selection handler AFTER the first tab exists. The
+        // handler calls NewTab() when the "+" tab is selected, and adding
+        // the "+" tab fires the event: attaching it earlier opened a
+        // second PowerShell tab on startup (two ConPTY sessions).
+        _tabs.SelectedIndexChanged += Tabs_SelectedIndexChanged;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Darken the title bar to match the wash. The client area is
+        // the transparent part; a custom-drawn title bar is a follow-up.
+        try
+        {
+            int caption = 0x00140E0A;
+            DwmSetWindowAttribute(Handle, DwmwaCaptionColor, ref caption, 4);
+            int text = 0x00FFFFFF;
+            DwmSetWindowAttribute(Handle, DwmwaTextColor, ref text, 4);
+        }
+        catch
+        {
+        }
+    }
+
+    private Size DefaultWindowSize()
+    {
+        // Her WezTerm config wins when it names a size.
+        if (TryReadWezTermSize(out int cols, out int rows))
+        {
+            using (var font = new Font("Consolas", 12f))
+            using (Graphics g = CreateGraphics())
+            {
+                Size charSize = TextRenderer.MeasureText(g, "M", font,
+                    new Size(1000, 1000), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                int charWidth = Math.Max(4, charSize.Width);
+                int lineHeight = Math.Max(8, font.Height);
+                int width = cols * charWidth + 12 + 24;
+                int height = rows * lineHeight + 28 + 40;
+                return new Size(width, height);
+            }
+        }
+        // No size in the config: ~85% of the primary screen. On her
+        // 3840x2160 display that is 3264x1836.
+        Screen? primary = Screen.PrimaryScreen;
+        Rectangle bounds = primary != null
+            ? primary.Bounds
+            : Screen.AllScreens[0].Bounds;
+        return new Size((int)(bounds.Width * 0.85), (int)(bounds.Height * 0.85));
+    }
+
+    private static bool TryReadWezTermSize(out int cols, out int rows)
+    {
+        cols = 0;
+        rows = 0;
+        string[] candidates =
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".wezterm.lua"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "wezterm", "wezterm.lua"),
+        };
+        foreach (string path in candidates)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                    continue;
+                foreach (string rawLine in File.ReadLines(path))
+                {
+                    string line = rawLine.Trim();
+                    if (line.StartsWith("--", StringComparison.Ordinal))
+                        continue;
+                    if (TryReadInt(line, "initial_cols", out int c))
+                        cols = c;
+                    if (TryReadInt(line, "initial_rows", out int r))
+                        rows = r;
+                }
+                if (cols > 0 && rows > 0)
+                    return true;
+            }
+            catch
+            {
+            }
+        }
+        return false;
+    }
+
+    private static bool TryReadInt(string line, string key, out int value)
+    {
+        value = 0;
+        int at = line.IndexOf(key, StringComparison.Ordinal);
+        if (at < 0)
+            return false;
+        int eq = line.IndexOf('=', at + key.Length);
+        if (eq < 0)
+            return false;
+        string rest = line.Substring(eq + 1).Trim();
+        var digits = new System.Text.StringBuilder();
+        foreach (char ch in rest)
+        {
+            if (char.IsDigit(ch))
+                digits.Append(ch);
+            else
+                break;
+        }
+        return digits.Length > 0 && int.TryParse(digits.ToString(), out value);
     }
 
     private TerminalControl? TabTerminal(TabPage page)
@@ -47,6 +234,7 @@ public sealed class MainForm : Form
     private void NewTab()
     {
         var page = new TabPage("PowerShell");
+        page.BackColor = Color.Fuchsia;
         var term = new TerminalControl();
         term.Dock = DockStyle.Fill;
         term.ProcessExited += (s, e) =>
@@ -97,6 +285,27 @@ public sealed class MainForm : Form
             NewTab();
     }
 
+    private void Tabs_DrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _tabs.TabPages.Count)
+            return;
+        TabPage page = _tabs.TabPages[e.Index];
+        Rectangle rect = e.Bounds;
+        bool selected = _tabs.SelectedIndex == e.Index;
+        // The selected tab is the active one: a touch more opaque, the
+        // "stuff going on" signal. The rest stay ghost.
+        Color fill = selected
+            ? Color.FromArgb(26, 34, 48)
+            : TerminalControl.WashColor;
+        using (Brush b = new SolidBrush(fill))
+            e.Graphics.FillRectangle(b, rect);
+        using (Pen outline = new Pen(Color.FromArgb(150, 150, 150)))
+            e.Graphics.DrawRectangle(outline, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+        TextRenderer.DrawText(e.Graphics, page.Text, e.Font, rect,
+            Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+            | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+    }
+
     private void Tabs_MouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Right)
@@ -114,14 +323,17 @@ public sealed class MainForm : Form
         }
     }
 
-    private void ShowTabMenu(System.Drawing.Point location)
+    private void ShowTabMenu(Point location)
     {
         var menu = new ContextMenuStrip();
+        GhostMenus.Apply(menu);
         var newTab = new ToolStripMenuItem("New Tab");
+        newTab.ForeColor = Color.White;
         newTab.Click += (s, e) => NewTab();
         menu.Items.Add(newTab);
 
         var duplicate = new ToolStripMenuItem("Duplicate Tab");
+        duplicate.ForeColor = Color.White;
         duplicate.Click += (s, e) =>
         {
             if (_tabMenuTarget != null)
@@ -130,6 +342,7 @@ public sealed class MainForm : Form
         menu.Items.Add(duplicate);
 
         var close = new ToolStripMenuItem("Close Tab");
+        close.ForeColor = Color.White;
         close.Click += (s, e) =>
         {
             if (_tabMenuTarget != null)
@@ -140,10 +353,12 @@ public sealed class MainForm : Form
         menu.Items.Add(new ToolStripSeparator());
 
         var openLog = new ToolStripMenuItem("Open Log");
+        openLog.ForeColor = Color.White;
         openLog.Click += (s, e) => OpenLogFor(_tabMenuTarget);
         menu.Items.Add(openLog);
 
         var saveLog = new ToolStripMenuItem("Save Log As");
+        saveLog.ForeColor = Color.White;
         saveLog.Click += (s, e) => SaveLogAsFor(_tabMenuTarget);
         menu.Items.Add(saveLog);
 

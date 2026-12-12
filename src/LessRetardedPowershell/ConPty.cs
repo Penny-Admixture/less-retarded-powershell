@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -84,7 +85,7 @@ internal sealed class ConPtySession : IDisposable
     private static extern bool SetHandleInformation(IntPtr hObject, int dwMask, int dwFlags);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr CreatePseudoConsole(
+    private static extern int CreatePseudoConsole(
         Coord size,
         IntPtr hInput,
         IntPtr hOutput,
@@ -160,15 +161,18 @@ internal sealed class ConPtySession : IDisposable
         if (!CreatePipe(out IntPtr outputRead, out IntPtr outputWrite, ref sa, 0))
             throw new InvalidOperationException("CreatePipe (output) failed: " + Marshal.GetLastWin32Error());
 
-        IntPtr pseudoConsole = CreatePseudoConsole(
+        // CreatePseudoConsole returns an HRESULT (0 is S_OK); the console
+        // handle comes out through phPC. Do not read the return as a handle.
+        int createResult = CreatePseudoConsole(
             new Coord { X = cols, Y = rows }, inputRead, outputWrite, 0, out IntPtr hPC);
-        if (pseudoConsole != IntPtr.Zero)
+        if (createResult != 0)
         {
             CloseHandle(inputRead);
             CloseHandle(outputWrite);
             CloseHandle(inputWrite);
             CloseHandle(outputRead);
-            throw new InvalidOperationException("CreatePseudoConsole failed: " + Marshal.GetLastWin32Error());
+            throw new InvalidOperationException("CreatePseudoConsole failed: HRESULT 0x"
+                + createResult.ToString("X8", CultureInfo.InvariantCulture));
         }
         _pseudoConsole = hPC;
 
