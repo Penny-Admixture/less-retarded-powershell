@@ -67,6 +67,7 @@ internal static class Program
     private static string _restoreDirA = string.Empty;
     private static string _restoreDirB = string.Empty;
     private static int _echoCount;
+    private static bool _probeSent;
 
     private static void Log(string text)
     {
@@ -530,28 +531,31 @@ internal static class Program
                 fixture.Tabs.Add(new SessionTab { Directory = _restoreDirB, Title = "Fin game" });
                 new SessionStore(_appTestDir).Save(fixture);
                 _mainForm = new MainForm();
+                Log("MainForm Size=" + _mainForm.Size);
                 // The form is never shown, so layout never runs and
                 // the tab terminals keep their 200x100 default size
                 // (20 cols) — a long prompt wraps across rows and
-                // DetectPrompt never fires (Run 3: both terminals
+                // DetectPrompt never fires (Runs 3-4: both terminals
                 // printed their prompts but stayed off-prompt for
-                // 30 s). Size the terminals explicitly BEFORE any
-                // handle is created, so the session starts at 140
-                // cols and the prompt fits on one row.
+                // 30 s; Run 4's pre-handle sizing alone did not
+                // stick). Run the layout explicitly AND size the
+                // terminals, and log the sizes so the next run shows
+                // what actually happened.
+                try { _mainForm.PerformLayout(); } catch { }
                 foreach (var tab in GetMainFormTabs())
+                {
                     tab.term.Size = new System.Drawing.Size(1280, 720);
+                    Log("MainForm tab '" + tab.page.Text + "' sized Size=" + tab.term.Size + " ClientSize=" + tab.term.ClientSize);
+                }
                 Log("MainForm created handle=" + _mainForm.Handle);
-                // Force each terminal's handle: a non-selected tab
-                // page's handle is created lazily, so its shell would
-                // otherwise never start and the prompt wait below
-                // would time out (Run 2). Touching Handle starts it.
                 foreach (var tab in GetMainFormTabs())
                 {
                     IntPtr th = tab.term.Handle;
-                    Log("MainForm tab '" + tab.page.Text + "' terminal handle=" + th);
+                    Log("MainForm tab '" + tab.page.Text + "' terminal handle=" + th + " ClientSize=" + tab.term.ClientSize);
                 }
                 _step = 31;
                 _deadline = DateTime.UtcNow.AddSeconds(30);
+                _probeSent = false;
                 break;
             case 31:
                 {
@@ -579,6 +583,20 @@ internal static class Program
                         Log("FAIL: MainForm terminals not at prompt within 30 s (tabs=" + tabs.Count + states + ")");
                         _failures++;
                         Finish();
+                    }
+                    else if (!_probeSent && DateTime.UtcNow > _deadline.AddSeconds(-25))
+                    {
+                        // No prompt 5 s after the terminals started:
+                        // the first prompt may have wrapped before a
+                        // resize, so DetectPrompt never fired on it.
+                        // Force a fresh prompt with a trivial command
+                        // on each terminal (it runs even off-prompt:
+                        // the line is sent, the shell prints a new
+                        // prompt at the current width).
+                        _probeSent = true;
+                        foreach (var tab in tabs)
+                            TypeCommand(tab.term, "echo RESTORE_PROBE");
+                        Log("phase B: probe commands sent (no prompt after 5 s)");
                     }
                 }
                 break;
