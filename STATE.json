@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U2-pipe ALL UNITS DONE (1, 2, 2b, 3, 3b, 4). Pipe-fallback built, headless-verified on PC, staged. Awaiting Penny running it herself.",
+  "current_unit": "U7-0 in progress (Features 1-5 spec written to PLAN.md; build not started)",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,7 +27,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T15:26:58+00:00",
+  "last_updated": "2026-12-12 ~14:03 EST",
   "local_commit": "b5b5038",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -172,6 +172,47 @@
       "commit": "b5b5038",
       "push": "4a590c2bacea662ff7102fb8ad8d96bed3cf8dd9",
       "verified": "Staged Dec 12 ~10:24 EST: 212090 B sha256 36906147... verified by dir + certutil on PC; GUI never launched"
+    },
+    {
+      "id": "U7-0",
+      "name": "PLAN + STATE spec for Features 1-5 (session restore, history, rename, completion, rainbow prompt)",
+      "status": "done",
+      "verified": "PLAN.md U7 section appended; STATE.json U7 units added"
+    },
+    {
+      "id": "U7-1",
+      "name": "AppState.cs SessionStore + HistoryStore + test/StoreTest/ VM console test",
+      "status": "pending"
+    },
+    {
+      "id": "U7-2",
+      "name": "TerminalControl integration (starting directory, current-directory tracking, history seed/append) + PipeSession working-directory parameter",
+      "status": "pending"
+    },
+    {
+      "id": "U7-3",
+      "name": "MainForm integration (session save/restore, rename menu + dialog)",
+      "status": "pending"
+    },
+    {
+      "id": "U7-4",
+      "name": "Tab completion in TerminalControl",
+      "status": "pending"
+    },
+    {
+      "id": "U7-5",
+      "name": "Rainbow prompt in TerminalControl",
+      "status": "pending"
+    },
+    {
+      "id": "U7-6",
+      "name": "ControlTest harness extension + PC run + record file",
+      "status": "pending"
+    },
+    {
+      "id": "U7-7",
+      "name": "Stage exe to PC (verify size + certutil hash, never launch GUI)",
+      "status": "pending"
     }
   ],
   "pwsh_switch": {

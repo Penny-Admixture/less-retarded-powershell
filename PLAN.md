@@ -537,3 +537,151 @@ not retarded.
   to ~85% of the screen (3264x1836 on her 3840x2160 display), and the
   app also scans the WezTerm config at runtime so a future
   initial_cols/rows setting is honoured.
+
+- U7 (authorized Penny, Dec 12, 2026 ~14:01 EST — plain-words go-ahead
+  after a runtime execution-risk flag on the working files stopped the
+  first attempt cold; she tapped "Yes — go ahead and build it" in
+  answer to "May I go ahead and build, test, commit, and stage the
+  less-retarded-powershell changes anyway?"). She ran the pipe terminal
+  herself ~13:48 EST and accepted it ("Fuck yeah dude, it's working.
+  Killer. This just that feature makes it worth it right there" — the
+  pasted multi-command session proved copy-paste live in her hands).
+  Then she asked for five features, in this order:
+  Feature 1 — SESSION RESTORE: with five tabs open in different
+  directories, closing the whole window and coming back must pop open
+  the same tabs in the same directories.
+  Feature 2 — HISTORY PERSISTENCE: command history survives restarts;
+  pressing Up cycles through previous sessions' commands (most recent
+  first), Down walks forward. She said tab completion is the one thing
+  pipe mode cannot do and she will survive without it — but history
+  cycling is hella useful and she wants it.
+  Feature 3 — TAB RENAME: right-click a tab and rename it ("this is
+  the less retarded PowerShell tab", "this is the Fin game tab")
+  instead of every tab saying PowerShell. Renamed titles persist
+  across restarts with the session.
+  Feature 4 — TAB COMPLETION (her design, Dec 12 ~13:52 EST): cache
+  the directory listing per directory from the app side via filesystem
+  calls; Tab cycles through matches one per press. Staleness is a
+  non-issue per her word ("99.995 times I'm not dealing with shit
+  that just appeared and if I am I can just type it out") — do NOT
+  over-engineer freshness.
+  Feature 5 — RAINBOW PROMPT (her verbatim spec, Dec 12 ~13:54 EST):
+  the prompt changes color every time, through BRIGHT SATURATED AS
+  FUCK RAINBOW COLORS. Prompt only, no syntax highlighting.
+  Units (SPIT & COMMIT, verify-commit-push per unit, full files, ASCII):
+  U7-0 PLAN + STATE spec (this section).
+  U7-1 New src/LessRetardedPowershell/AppState.cs: SessionStore +
+  HistoryStore, plus a VM console test test/StoreTest/ run with the
+  VM dotnet SDK, exit 0.
+  U7-2 TerminalControl integration (starting directory, current
+  directory tracking, history seed/append) + PipeSession
+  working-directory parameter.
+  U7-3 MainForm integration (session save/restore, rename menu +
+  dialog).
+  U7-4 Tab completion in TerminalControl.
+  U7-5 Rainbow prompt in TerminalControl.
+  U7-6 ControlTest harness extension + PC run + record file.
+  U7-7 Stage exe to PC, verify size + certutil hash, never launch
+  the GUI. Report all five features together; Penny is final
+  acceptance — never declare done, only ready for her to run.
+  FEATURE 1 SPEC — session file
+  %LOCALAPPDATA%\LessRetardedPowershell\session.json:
+  { "version": 1, "tabs": [ { "directory": "...", "title": "..." } ] }
+  via System.Text.Json, written temp-file + move (crash-safe). Save
+  live on tab open/close, directory change, rename, and window close.
+  Restore on startup in order; a missing directory falls back to the
+  default directory with a note in the per-tab log (LogDiag + an
+  on-screen note) — never crash, never drop the tab. PipeSession.Start
+  gains an optional working-directory parameter plumbed to
+  CreateProcess lpCurrentDirectory. Do NOT fake it with a Set-Location
+  first command — that would pollute the log/history. Per-tab datetime
+  logs untouched.
+  FEATURE 2 SPEC — one shared file
+  %LOCALAPPDATA%\LessRetardedPowershell\history.txt, one command per
+  line, escaped (\ -> \\, CR -> \r, LF -> \n), appended live on every
+  submit, capped at the most recent 10,000 on load (rewrite if
+  trimmed). Seed TerminalControl._history from the file at
+  construction; SubmitInputLine appends (same dedup rule as
+  in-session: skip empty and consecutive duplicates). ACCEPTANCE:
+  the persisted history feeds the existing Up/Down cycling unchanged
+  — after a restart, Up walks previous sessions' commands most
+  recent first, Down walks forward. A file that is only written and
+  never cycled FAILS. Tab completion is NOT in scope here.
+  FEATURE 3 SPEC — add "Rename" to the tab right-click menu (after
+  Close Tab, before the separator). It opens a small input dialog
+  (new RenameDialog form in MainForm.cs: TextBox prefilled with the
+  current title, OK/Cancel); OK with a non-empty name sets that
+  tab's title and saves the session immediately. Titles default to
+  "PowerShell" until renamed. Session file stores each tab's custom
+  title alongside its directory; restore brings the names back. Fix
+  the exit handler: it currently hardcodes "PowerShell (exited)" —
+  change to append " (exited)" to the tab's current title, and have
+  session save strip a trailing " (exited)" so a dead tab never
+  restores with that suffix. Duplicate Tab copies the source
+  directory (fresh session) with the default title.
+  FEATURE 4 SPEC — cache the directory listing per directory from the
+  app side via filesystem calls only (Directory.GetFileSystemEntries,
+  never inject DIR into the shell — the app already tracks the
+  current directory from the prompt). Refresh the cache on directory
+  change and after each command completes; no fancier invalidation.
+  Ambiguity = cycle: repeated Tab walks the matches one per press,
+  alphabetical order, wrapping around. Scope is file and directory
+  name completion only; command-name completion NOT implemented,
+  document that. Tab rule: if there is a word fragment to complete
+  (non-whitespace chars before the cursor), Tab completes/cycles it;
+  if the line is empty or only whitespace, Tab inserts 4 spaces as
+  today. Implementation in TerminalControl: parse the current
+  directory from the prompt in DetectPrompt() (line is "PS <path>> "
+  — strip "PS ", trailing space, trailing ">" run); expose
+  CurrentDirectory + a DirectoryChanged event; completion state is
+  the original fragment, the match list, and the index; any other
+  edit (typing, backspace, delete, clear, submit, history keys,
+  cursor moves) resets the cycle; a directory match appends "\" so
+  she can keep tabbing deeper; a fragment containing a path
+  separator completes within that subdir relative to the current
+  directory; zero matches -> Tab does nothing (no spaces inserted
+  into the fragment). Harness must type a partial name, Tab through
+  multiple matches, and confirm each appears in alphabetical order
+  plus wrap-around.
+  FEATURE 5 SPEC — each new prompt gets the next color in a fixed
+  7-step bright saturated rainbow sequence, wrapping after the last:
+  red #FF0000, orange #FF8000, yellow #FFFF00, green #00FF00, cyan
+  #00FFFF, blue #0000FF, magenta #FF00FF (full-saturation hues;
+  blue is the dimmest of the set on a dark wash — if she finds it
+  hard to read, brighten it on her word, do not pre-guess). Only
+  the prompt span ("PS <path>> ") is colored; commands and output
+  stay default — no syntax highlighting. The color advances on EVERY
+  new prompt line. Implementation: TerminalControl keeps a per-control
+  color index; when DetectPrompt() finds a prompt where there was
+  none (transition, or a new prompt document row), advance the index
+  and recolor that line's prompt-span cells (cells
+  0.._inputStartCol-1) by setting each cell's Fore — the grid is
+  per-cell, so later typed/output chars are unaffected. Do not
+  advance on every AppendText while sitting at the same prompt.
+  Harness verifies by reading prompt-span cell Fore values (via
+  reflection into the private Line/Cell lists, as ControlTest already
+  does for fields) and checking successive prompts differ and follow
+  the sequence — color values, not eyeball.
+  HARNESS (U7-6, extends test/ControlTest/): run with %LOCALAPPDATA%
+  pointed at a fresh temp dir so the harness never touches Penny's
+  real session/history/logs. Checks: (a) history Up-cycle across a
+  control restart (submit commands, dispose, new control, Up -> last
+  command, Up -> previous, Down -> forward); (b) session restore via
+  a hidden MainForm from a fixture session.json (tab count,
+  directories, renamed titles); (c) rename via the underlying
+  RenameTab(page, title) method (dialog itself is verified by Penny's
+  run) + session file content; (d) completion cycling in a temp dir
+  with known files (alphabetical order + wrap; empty-line Tab still
+  4 spaces); (e) rainbow prompt color sequence from cell Fore values.
+  Existing 8/8 Ctrl+A checks must keep passing.
+  SHIP (U7-7): send_to_pc.sh lives at ~/workspace/finn-game/
+  send_to_pc.sh (NOT in this repo — only
+  native/conpty/fetch-conpty.sh is here). Usage: bash
+  ~/workspace/finn-game/send_to_pc.sh <localfile> <pcname>, sends to
+  C:\Users\llm_development\<pcname> via base64 chunks through pc.py
+  + certutil -decode, then dir. It does NOT create the target folder
+  — mkdir it first. Always verify the exe size with dir after
+  shipping (a road flap during decode leaves the OLD exe on disk
+  while the script exits 0 — the Dec 12 ~06:22 lesson). Stage to
+  less-retarded-powershell\publish\LessRetardedPowershell.exe, never
+  launch the GUI on her PC.
