@@ -333,12 +333,63 @@ not retarded.
   children so no fault dialog pops on her desktop. If it still
   returns zero bytes, report plainly: the break is deeper than any
   console host.
-- U2 (next): full taskbar treatment (AppUserModelID at process start,
+  VERDICT Dec 12, 2026 ~09:44-09:45 EST — DISPROVEN. Two headless
+  runs, zero bytes, pwsh child crashed 0xC0000005 both times, exactly
+  like the inbox host and the 1.25.x host. Host and host age are both
+  ruled out. Record test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md.
+  ConPTY is a dead end on this machine — no more time on it.
+- U2-pipe (authorized Penny, Dec 12, 2026 ~09:47 EST — "the main thing
+  I want is just to be able to copy paste... let's do this pipe
+  fallback mode"): no ConPTY at all. Spawn the shell (pwsh first,
+  powershell 5.1 fallback) with stdin/stdout/stderr redirected
+  through anonymous pipes and render output into the existing terminal
+  grid with the app's own VT parser. The last code-side option.
+  Honest tradeoff: pipe mode cannot run programs that demand a real
+  console (full-screen TUIs, hidden-input password prompts, anything
+  calling console APIs directly) — pwsh itself and normal commands
+  work fine. No PSReadLine in pipe mode, so the app does its own
+  line editing (local echo, history; completion is NOT available).
+  No shell prompt in pipe mode, so the app prints its own "PS> "
+  (or renders the prompt the shell's prompt function emits).
+  Break (Ctrl+Shift+C / Alt+C) is GenerateConsoleCtrlEvent against
+  a hidden console the child is given at spawn (CREATE_NEW_CONSOLE
+  + SW_HIDE, no window ever shows); if that fails, the fallback is
+  kill-and-respawn, which loses shell state — say so on screen.
+  Ctrl+C is COPY, always (Penny, Dec 12 ~09:11 EST). All other spec
+  stands: tabs, Ctrl+A whole-tab select, unbounded scrollback,
+  right-click menu (Copy only, no Cut, never pastes by itself),
+  per-tab datetime logs, tab right-click menu, + button, ghost look,
+  85% default window, AppUserModelID.
+  Unit 1 — PIPE SESSION + HARNESS: new src/LessRetardedPowershell/
+  PipeSession.cs (same public surface as ConPtySession: Start /
+  OutputStream / Write / WriteText / Resize / GetExitCode / Dispose,
+  plus Break() and Respawn() and a Generation counter) and a new
+  test/PipeTest/ console harness (links PipeSession.cs, two variants:
+  plain shell and the app's real startup command line, plus a break
+  test). Build 0 errors 0 warnings; PipeTest.exe 166,838 B.
+  Unit 2 — HEADLESS TEST: ship PipeTest.exe to her PC via the road,
+  run detached, success is bytes > 0 and MARKER_PIPE coming back in
+  both variants, plus the break test proving the shell stays alive
+  and responsive after Break(). Record
+  test/ConPtyTest/PC-RUN-PIPE-20261212.md. SetErrorMode first in
+  the harness so no fault dialog can pop while she works in ACID.
+  Unit 3 — CONTROL REWIRE: TerminalControl swaps its session field
+  to PipeSession and gains local line editing (input buffer, echo,
+  backspace/delete, arrows, Home/End, history on Up/Down, Escape
+  clears the line), its own prompt on a quiet-timer (renders the
+  shell's prompt when one arrives), Ctrl+C copy always,
+  Ctrl+Shift+C / Alt+C break, and a respawn-aware reader loop.
+  Build 0 errors 0 warnings.
+  Unit 4 — STAGE: rebuild + stage the app exe on her PC publish\\,
+  verify by dir + certutil -hashfile. NEVER launch the GUI app.
+  The staged build is NOT a fix until Penny runs it herself and
+  copy-paste works — say so plainly.
+- U3 (next): full taskbar treatment (AppUserModelID at process start,
   unique icon, window identity, Start Menu shortcut) + app icon file.
-- U3: Find (Ctrl+F) in the current tab's scrollback.
-- U4: settings (shell choice powershell vs pwsh, font size, log folder),
+- U4: Find (Ctrl+F) in the current tab's scrollback.
+- U5: settings (shell choice powershell vs pwsh, font size, log folder),
   persisted to a JSON file next to the exe.
-- U5: polish + hardening (resize handling, tab close asks nothing,
+- U6: polish + hardening (resize handling, tab close asks nothing,
   crash-safe log flush, very long line handling).
 
 ## Open questions (for Penny, not blockers)
