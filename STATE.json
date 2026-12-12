@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U1-bundled code DONE (app loads bundled conpty.dll); test tool next",
+  "current_unit": "U1-bundled test tool DONE (bundled mode); shipping to PC + headless run next",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,8 +27,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T08:53:00-05:00",
-  "local_commit": "ce81766",
+  "last_updated": "2026-12-12T08:55:00-05:00",
+  "local_commit": "913700f",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -42,7 +42,7 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "d75d81d8dccae110ffaa4d1800581d8716912129",
+  "remote_push_sha": "ba177ddf640724e00ee3ee6df27af84a6745f598",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U1-bundled code built + pushed (ce81766 -> d75d81d8). New exe 203386 B NOT yet staged on PC; staged exe is still the pwsh-first 201338 B build. Headless bundled-ConPTY test next; stage after the test.",
@@ -88,6 +88,12 @@
       "name": "app loads ConPTY from bundled conpty.dll, kernel32 fallback; SetErrorMode suppression",
       "status": "done",
       "verified": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 203386 B sha256 c4e8cedbe6d0a171602577ce8ec4028571637c8a7adec140f46eb1971494df93 (was 201338 B); UTF-16 strings prove bundled loader present ('conpty.dll', 'bundled-conpty.dll (OpenConsole.exe)') and pwsh-first shell retained. ConPtySession resolves Create/Close/ResizePseudoConsole from bundled conpty.dll via NativeLibrary.Load(AppContext.BaseDirectory), falls back to kernel32 DllImports when absent; .diag logs conpty-host per session. Program.cs sets SetErrorMode SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX at startup (inherited by ConPTY children, so no fault dialog can pop on her desktop). build-publish.bat copies native files into publish/ when present. Local ce81766, remote d75d81d8."
+    },
+    {
+      "id": "U1-bundled-test",
+      "name": "MsConPtyTest bundled mode + SetErrorMode first",
+      "status": "done",
+      "verified": "dotnet build 0 errors 0 warnings; dotnet publish MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9 (was 164302 B); UTF-16 strings prove bundled mode present (MARKER_BUNDLED, BUNDLED-DLL, CONPTY-HOST). New 'bundled' arg loads conpty.dll from beside the exe via NativeLibrary.Load, refuses to fall back (exit 2 if missing, so the test cannot silently re-test the inbox host). SetErrorMode SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX is the first call in Main, inherited by ConPTY children. Local 913700f, remote ba177ddf."
     }
   ],
   "pwsh_switch": {
