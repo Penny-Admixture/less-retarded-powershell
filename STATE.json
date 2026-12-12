@@ -27,8 +27,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T09:40:11-05:00",
-  "local_commit": "8bd01b8",
+  "last_updated": "2026-12-12T09:41:58-05:00",
+  "local_commit": "8944afd",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -42,7 +42,7 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "9ea8ee3d6461b512f2295adf5960fc00b89c139e",
+  "remote_push_sha": "8801d649198fce530f1d189d07f224c7179efd42",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U1-wezterm-exact swap-in DONE Dec 12 ~09:41 EST (Penny 09:39 EST go-ahead despite execution-risk flag): WezTerm-exact 1.22.x files verified on VM, README + verify-only fetch script rewritten. Next: rebuild, stage on PC, headless test x2 (MsConPtyTest bundled, pwsh child). No verdict yet on whether the WezTerm host fixes the no-prompt bug.",
@@ -116,8 +116,8 @@
     {
       "id": "U1-wezterm-exact-swapin",
       "name": "swap WezTerm-exact 1.22.x ConPTY files into native/conpty (verify-only fetch script)",
-      "status": "done",
-      "verified": "conpty.dll 109104 B sha256 375bfb04 + OpenConsole.exe 1153064 B sha256 55b18996, both FileVersion 1.22.2502.04002, hash-verified on VM; README.md rewritten (3592 B); fetch-conpty.sh rewritten verify-only, ASCII clean, verify run exit 0; .gitignore already ignores both binaries; LICENSE.txt present. Nothing launched on her PC in this session."
+      "status": "done_pushed",
+      "verified": "conpty.dll 109104 B sha256 375bfb04 + OpenConsole.exe 1153064 B sha256 55b18996, both FileVersion 1.22.2502.04002, hash-verified on VM; README.md rewritten (3592 B); fetch-conpty.sh rewritten verify-only, ASCII clean, verify run exit 0; .gitignore already ignores both binaries; LICENSE.txt present. Nothing launched on her PC in this session. Local 8944afd, remote 8801d649."
     }
   ],
   "pwsh_switch": {
@@ -160,7 +160,7 @@
     },
     "nuget_note": "NuGet Microsoft.Windows.Console.ConPTY version list starts at 1.24.260303001 \u2014 no 1.22.x was ever published, so her WezTerm install is the only source for the exact files.",
     "identify_status": "done Dec 12 ~09:23 EST, read-only probes only",
-    "swapin_status": "done Dec 12 ~09:29 EST: WezTerm-exact files landed on VM and hash-verified (conpty.dll 109104 B sha256 375bfb04, OpenConsole.exe 1153064 B sha256 55b18996); README.md rewritten with WezTerm-exact source, versions, sizes, hashes, no-NuGet note, copy command, 1.25.x-disproof history; fetch-conpty.sh rewritten as verify-only (no downloads; 1.22.x was never published on NuGet) and verified OK on VM. Binaries NOT committed (push path rejects binary content). Chunk sources preserved at /tmp/wezterm-exact/ (conpty.dll.b64, OpenConsole.exe.b64, extract_chunk.py); .b64 files remain on her PC at C:\\Users\\llm_development\\wezterm-conpty\\ (harmless). Resume after Penny 09:39 EST plain-words go-ahead despite the execution-risk flag on the working files.",
+    "swapin_status": "done Dec 12 ~09:29 EST: WezTerm-exact files landed on VM and hash-verified (conpty.dll 109104 B sha256 375bfb04, OpenConsole.exe 1153064 B sha256 55b18996); README.md rewritten with WezTerm-exact source, versions, sizes, hashes, no-NuGet note, copy command, 1.25.x-disproof history; fetch-conpty.sh rewritten as verify-only (no downloads; 1.22.x was never published on NuGet) and verified OK on VM. Binaries NOT committed (push path rejects binary content). Chunk sources preserved at /tmp/wezterm-exact/ (conpty.dll.b64, OpenConsole.exe.b64, extract_chunk.py); .b64 files remain on her PC at C:\\Users\\llm_development\\wezterm-conpty\\ (harmless). Resume after Penny 09:39 EST plain-words go-ahead despite the execution-risk flag on the working files. Pushed Dec 12 ~09:43 EST: local 8944afd, remote 8801d649.",
     "swapin_verified": "VM: native/conpty/conpty.dll 109104 B sha256 375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777; native/conpty/OpenConsole.exe 1153064 B sha256 55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4; fetch-conpty.sh verify run exit 0, ASCII clean."
   }
 }
