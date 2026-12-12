@@ -340,15 +340,24 @@ internal static class Program
 
             // ---- Phase A: history Up/Down across a control restart ----
             case 10:
-                Log("phase A: disposing control #1, creating control #2");
-                try { _form?.Controls.Remove(_control); } catch { }
-                try { _control.Dispose(); } catch { }
+                // Create the new control and make it current BEFORE
+                // disposing the old one. Disposing a control can pump
+                // the message loop (its reader thread wakes when the
+                // shell is killed), and a re-entrant timer tick during
+                // the swap would otherwise see the OLD control's exit
+                // and fail the run (Run 1: "session exited" right
+                // after this step). Advancing _step first means a
+                // re-entrant tick can only wait for the new prompt.
+                Log("phase A: creating control #2, then disposing control #1");
+                TerminalControl oldControl = _control;
                 _control = new TerminalControl();
                 _control.Size = new System.Drawing.Size(1280, 720);
                 _form?.Controls.Add(_control);
-                Log("control #2 created handle=" + _control.Handle);
                 _step = 11;
                 _deadline = DateTime.UtcNow.AddSeconds(30);
+                Log("control #2 created handle=" + _control.Handle);
+                try { _form?.Controls.Remove(oldControl); } catch { }
+                try { oldControl.Dispose(); } catch { }
                 break;
             case 11:
                 if (AtPrompt(_control))
@@ -528,11 +537,15 @@ internal static class Program
                     _mainForm?.RenameTab(tabs[1].page, string.Empty);
                     Check(tabs[1].page.Text == "Renamed Tab",
                         "rename: an empty name is ignored (title unchanged)");
-                    try { _mainForm?.Dispose(); } catch { }
-                    _mainForm = null;
-                    Log("MainForm disposed");
+                    // Advance before disposing, same swap-race reason
+                    // as phase A: disposing can pump the loop, and a
+                    // re-entrant tick must not re-run this step.
                     _step = 40;
                     _deadline = DateTime.UtcNow.AddSeconds(15);
+                    MainForm? doomed = _mainForm;
+                    _mainForm = null;
+                    try { doomed?.Dispose(); } catch { }
+                    Log("MainForm disposed");
                 }
                 break;
 
