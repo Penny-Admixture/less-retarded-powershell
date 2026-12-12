@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U1-bundled fetch DONE (NuGet ConPTY 1.25.261109001); app code next",
+  "current_unit": "U1-bundled code DONE (app loads bundled conpty.dll); test tool next",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,8 +27,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T08:51:00-05:00",
-  "local_commit": "b1eacdc",
+  "last_updated": "2026-12-12T08:53:00-05:00",
+  "local_commit": "ce81766",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -39,13 +39,13 @@
   "pc_process": "none running (all instances killed Dec 12 ~06:38 EST per Penny's stop-launch order; exe staged, not launched)",
   "pc_staged_exe_bytes": 201338,
   "project": "less-retarded-powershell",
-  "publish_exe_bytes": 201338,
+  "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "21953b8ec55b9d082a88c650354801c24d169623",
+  "remote_push_sha": "d75d81d8dccae110ffaa4d1800581d8716912129",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
-  "status": "pwsh switch built, pushed, staged on PC — but headless proof shows it does NOT fix the no-prompt bug. pwsh under inbox ConPTY returns zero bytes like 5.1 and cmd. Break is in the inbox conhost/ConPTY layer (26H2). No launches until Penny says so.",
+  "status": "U1-bundled code built + pushed (ce81766 -> d75d81d8). New exe 203386 B NOT yet staged on PC; staged exe is still the pwsh-first 201338 B build. Headless bundled-ConPTY test next; stage after the test.",
   "units": [
     {
       "commit": "d7db8cb",
@@ -82,6 +82,12 @@
       "name": "fetch Microsoft ConPTY package 1.25.261109001 (WezTerm route)",
       "status": "done",
       "verified": "nupkg 1763943 B sha256 3d77f535df848e44225c2a8912ac844fecb23f3057732b639f3034b587496f09; conpty.dll 119608 B sha256 e971856f89748dc3b458125e9afdd79b5e9574a7c937676116d3cbbd3b71f492; OpenConsole.exe 1089336 B sha256 b17e48b07ef153b420f0a6e178bacd31fb4c3390e21ae746586213fc0719a775; MIT LICENSE.txt (SPDX MIT, Microsoft). Binaries NOT committed (push path rejects binary content); tracked README.md + fetch-conpty.sh + .gitignore entries. Local b1eacdc, remote 21953b8e."
+    },
+    {
+      "id": "U1-bundled-code",
+      "name": "app loads ConPTY from bundled conpty.dll, kernel32 fallback; SetErrorMode suppression",
+      "status": "done",
+      "verified": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 203386 B sha256 c4e8cedbe6d0a171602577ce8ec4028571637c8a7adec140f46eb1971494df93 (was 201338 B); UTF-16 strings prove bundled loader present ('conpty.dll', 'bundled-conpty.dll (OpenConsole.exe)') and pwsh-first shell retained. ConPtySession resolves Create/Close/ResizePseudoConsole from bundled conpty.dll via NativeLibrary.Load(AppContext.BaseDirectory), falls back to kernel32 DllImports when absent; .diag logs conpty-host per session. Program.cs sets SetErrorMode SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX at startup (inherited by ConPTY children, so no fault dialog can pop on her desktop). build-publish.bat copies native files into publish/ when present. Local ce81766, remote d75d81d8."
     }
   ],
   "pwsh_switch": {
