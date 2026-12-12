@@ -26,8 +26,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12 ~18:44 EST",
-  "local_commit": "75c7090",
+  "last_updated": "2026-12-12 ~18:48 EST",
+  "local_commit": "142c070",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -41,7 +41,7 @@
   "publish_exe_bytes": 279162,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "7b8ebb8e9a0e4a959dc37d17d6557d410e5b74ff",
+  "remote_push_sha": "2844498358fbf07fa892e0c98fb7db83867f6cd6",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U2-pipe complete Dec 12 ~10:24 EST. Pipe-mode app staged on her PC (212090 B, sha256 36906147..., verified by dir + certutil, GUI never launched). ControlTest PASS 8/8: Ctrl+A selects whole session (205 lines), copy is literal grid text with prompt prefix on every prompt line. Break: Ctrl-C event sent, unproven to interrupt; 2.5 s escalation to kill+respawn. Per Penny 10:10 EST the two pipe-mode losses (no full-screen TUIs, no hidden password prompts) are NO loss to her. C: free ~8.5 GiB at stage time, down ~1.3 GB in ~10 min from something else on her PC (not this staging).",
@@ -279,24 +279,24 @@
       "name": "Autostart implementation (StartupShortcut methods + CLI flags + toggle menu item)",
       "status": "done",
       "verified": "TaskbarIdentity: StartupFolderOverride, StartupShortcutPath, ShortcutHasAppId (UTF-16 byte search), StartupShortcutExists (target + AppId), EnsureStartupShortcut (target = StartupTarget, idempotent), RemoveStartupShortcut, StartupTarget (maps LessRetardedPowershell.new.exe to canonical LessRetardedPowershell.exe). Program.Main handles --install-startup / --remove-startup before any UI, exit 0/1, result in identity.log. MainForm tab menu: checkable Start with Windows after Save Log As, behind a separator; checked = shortcut exists; click creates/deletes, check reverts on failure. App never re-creates the Startup shortcut on startup. VM build 0 errors.",
-      "commit": "TBD",
-      "push": "TBD"
+      "commit": "142c070",
+      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6"
     },
     {
       "id": "U9-2",
       "name": "Autostart verify (ControlTest Phase G, 13 startup checks, temp-folder override; PC run PASS)",
       "status": "done",
       "verified": "ControlTest Phase G PASS, failures=0 (ControlTest.exe sha256 3bcb79c6ca28914d7eaab447fd6ef75dd861f885d2fd4eaa4db9ba8c868c0012, hash-verified on PC). 13/13 startup checks: no shortcut initially, Ensure creates, Exists true, .lnk exists with target = this exe and AppId bytes present, Remove deletes, Exists false, .lnk gone, Remove idempotent, Ensure re-creates, Exists true, identity.log records a startup-shortcut step. First U9-2 run failed window-props ALL OK (SetPropNoFree variant failed relaunch-icon SetValue 0x80070008); reverted to run-21 SetProp form and it passed. No-free variant is dead.",
-      "commit": "TBD",
-      "push": "TBD"
+      "commit": "142c070",
+      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6"
     },
     {
       "id": "U9-3",
       "name": "Stage U9 exe as .new.exe (terminal running) + run --install-startup + verify real Startup shortcut",
       "status": "done",
       "verified": "Terminal running (PID 19648, U8 build), so staged as LessRetardedPowershell.new.exe 292986 B sha256 11bfbdf1db0fd9399333f89057ccb006f93dfb30b363e74636c24d381d706b1e, hash-verified on PC. Ran LessRetardedPowershell.new.exe --install-startup, exit 0, no UI. Real Startup shortcut verified: C:/Users/llm_development/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/Less Retarded Powershell.lnk (2491 bytes), target = C:/Users/llm_development/less-retarded-powershell/publish/LessRetardedPowershell.exe (canonical, not .new.exe), AppUserModelID bytes present in file. Swap step pending: Penny closes the terminal, .new.exe moves over .exe; then autostart works on next login. Removal: delete the Startup shortcut, or uncheck Start with Windows in the tab menu, or run --remove-startup.",
-      "commit": "TBD",
-      "push": "TBD"
+      "commit": "142c070",
+      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6"
     }
   ],
   "pwsh_switch": {
