@@ -822,7 +822,19 @@ not retarded.
   running, stage as .new.exe and report the swap step — NEVER kill
   her terminal; verify size + certutil SHA256; do NOT assume which
   build is on disk — verify by hash, because the parent is swapping
-  the U7 exe in parallel). Report: what the icon is, identity +
+  the U7 exe in parallel).
+  U8-3 DONE Dec 12, 2026 ~18:20 EST: her terminal was NOT running
+  (tasklist confirmed), so the U8 exe went in directly — no
+  .new.exe swap needed. Staged to
+  C:\Users\llm_development\less-retarded-powershell\publish\:
+  LessRetardedPowershell.exe 290,938 B sha256
+  f56353e0c5b2d9e5671712719c5bc79861d9fd2d14e420469aed292f536079ef
+  (fresh publish of the U8-2 code, 0 errors) and
+  LessRetardedPowershell.ico 15,820 B sha256 52e498f9... (the U8-1
+  icon), both hash-verified on the PC. The GUI was NOT launched.
+  She runs .\run.bat when ready; the icon should show on the
+  taskbar and the app should group under
+  PennyAdmixture.LessRetardedPowershell. Report: what the icon is, identity +
   shortcut verification, per-unit commits, staged exe hash + path,
   how Penny tries it. Penny is final acceptance — ready for her to
   run, never declared done.

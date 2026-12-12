@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U8-2 done (run 21 PASS, failures=0); U8-3 stage exe + .ico next, then U9 autostart",
+  "current_unit": "U8-3 done (U8 exe + .ico staged, hashes verified); U9 autostart next",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -265,6 +265,14 @@
       "verified": "Run 21 PASS, failures=0 (all 15 identity checks + all U7 checks, no crash). ControlTest.exe 280120 B sha256 72c7f21049484d6b2a492317cff9112d2305f4f234233650704d598a78847e5d, hash-verified on the PC. Record test/ControlTest/PC-RUN-U8-20261212.md (runs 1-21). Per-window AppId read-back from .NET is a verified interop limitation (VT_EMPTY for accepted writes; GetValue pointer AVs on any touch, runs 11-13, 15, 17-20); acceptance is the WRITE (window-props ALL OK) plus process AppId, shortcut byte search, icon, probes G/I. Production form is the U8-1 batch (one session, AppId first, SetPropNoFree, Commit); icon in OnHandleCreated, properties in OnShown (once).",
       "commit": "875deda",
       "push": "af67d8e4c42efba522ddc810a1d832505dbb8b5b"
+    },
+    {
+      "id": "U8-3",
+      "name": "Stage U8 exe + .ico to the PC (direct overwrite, terminal not running)",
+      "status": "done",
+      "verified": "Tasklist confirmed LessRetardedPowershell.exe NOT running, so the exe went in directly (no .new.exe swap). Staged to C:/Users/llm_development/less-retarded-powershell/publish/: LessRetardedPowershell.exe 290938 B sha256 f56353e0c5b2d9e5671712719c5bc79861d9fd2d14e420469aed292f536079ef (fresh publish of U8-2 code, dotnet build 0 errors) and LessRetardedPowershell.ico 15820 B sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d, both hash-verified on the PC via certutil. GUI NOT launched. run.bat launches publish/LessRetardedPowershell.exe.",
+      "commit": "TBD",
+      "push": "TBD"
     }
   ],
   "pwsh_switch": {
