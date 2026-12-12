@@ -217,7 +217,9 @@
       "id": "U7-5",
       "name": "Rainbow prompt in TerminalControl",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; live color-sequence checks deferred to U7-6 harness on PC"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; live color-sequence checks deferred to U7-6 harness on PC",
+      "commit": "87a801f",
+      "push": "115889974efe5603fff51da28359f4755e10aea5"
     },
     {
       "id": "U7-6",
