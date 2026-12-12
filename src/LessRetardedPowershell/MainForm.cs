@@ -91,6 +91,7 @@ public sealed class MainForm : Form
     private readonly TabControl _tabs = new TabControl();
     private readonly TabPage _plusTab = new TabPage("+");
     private TabPage? _tabMenuTarget;
+    private readonly SessionStore _sessionStore;
 
     public MainForm()
     {
@@ -116,7 +117,15 @@ public sealed class MainForm : Form
 
         KeyDown += MainForm_KeyDown;
 
-        NewTab();
+        // Session restore: reopen the tabs that were open when the
+        // window last closed, in order, with their names. A missing
+        // or corrupt session file just opens one default tab.
+        _sessionStore = new SessionStore(AppPaths.AppDir);
+        SessionData? saved = _sessionStore.Load();
+        if (saved != null && saved.Tabs.Count > 0)
+            RestoreSession(saved);
+        else
+            NewTab();
 
         // Attach the selection handler AFTER the first tab exists. The
         // handler calls NewTab() when the "+" tab is selected, and adding
@@ -233,27 +242,121 @@ public sealed class MainForm : Form
 
     private void NewTab()
     {
-        var page = new TabPage("PowerShell");
+        NewTab(null, "PowerShell");
+    }
+
+    private TabPage NewTab(string? directory, string title)
+    {
+        var page = new TabPage(title);
         page.BackColor = Color.Fuchsia;
         var term = new TerminalControl();
+        if (directory != null)
+            term.StartingDirectory = directory;
         term.Dock = DockStyle.Fill;
         term.ProcessExited += (s, e) =>
         {
             if (!IsDisposed)
-                page.Text = "PowerShell (exited)";
+                page.Text = SessionStore.StripExitedSuffix(page.Text) + " (exited)";
         };
+        term.DirectoryChanged += (s, e) => SaveSession();
         page.Controls.Add(term);
         // Insert before the "+" tab, which always stays last.
         _tabs.TabPages.Insert(_tabs.TabPages.Count - 1, page);
         _tabs.SelectedTab = page;
+        SaveSession();
+        return page;
+    }
+
+    /// <summary>
+    /// Reopen the saved tabs, in order. A tab whose directory no
+    /// longer exists still opens — in the default directory, with a
+    /// note on screen and in the per-tab log. Never crash, never
+    /// drop a tab.
+    /// </summary>
+    private void RestoreSession(SessionData saved)
+    {
+        foreach (SessionTab tab in saved.Tabs)
+        {
+            string title = tab.Title.Length > 0 ? tab.Title : "PowerShell";
+            if (tab.Directory.Length > 0 && Directory.Exists(tab.Directory))
+            {
+                NewTab(tab.Directory, title);
+                continue;
+            }
+            TabPage page = NewTab(null, title);
+            if (tab.Directory.Length == 0)
+                continue;
+            TerminalControl? term = TabTerminal(page);
+            term?.AppendSessionNote("[session restore: directory not found, started in the default directory: " + tab.Directory + "]");
+        }
+    }
+
+    /// <summary>
+    /// Write the open tabs (directory + title each) to session.json.
+    /// The directory is the live current directory when the shell has
+    /// printed a prompt, else the directory the tab was opened with,
+    /// else empty (default directory on restore). A trailing
+    /// " (exited)" is stripped so a dead tab never restores with it.
+    /// </summary>
+    private void SaveSession()
+    {
+        var data = new SessionData();
+        foreach (TabPage page in _tabs.TabPages)
+        {
+            if (page == _plusTab)
+                continue;
+            TerminalControl? term = TabTerminal(page);
+            string dir = term != null ? term.CurrentDirectory : string.Empty;
+            if (dir.Length == 0 && term != null)
+                dir = term.StartingDirectory ?? string.Empty;
+            data.Tabs.Add(new SessionTab
+            {
+                Directory = dir,
+                Title = SessionStore.StripExitedSuffix(page.Text)
+            });
+        }
+        _sessionStore.Save(data);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        SaveSession();
+        base.OnFormClosing(e);
+    }
+
+    /// <summary>
+    /// Rename a tab and save the session immediately. The dialog is
+    /// the usual path in; this method is the underlying operation
+    /// (and what the harness drives). An empty title is ignored.
+    /// The title is stored verbatim — SaveSession strips a trailing
+    /// " (exited)" so a dead tab never restores with that suffix.
+    /// </summary>
+    public void RenameTab(TabPage page, string title)
+    {
+        if (page == _plusTab || title.Length == 0)
+            return;
+        page.Text = title;
+        SaveSession();
+    }
+
+    private void RenameTab(TabPage page)
+    {
+        using (var dialog = new RenameDialog(page.Text))
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+                return;
+            RenameTab(page, dialog.TabTitle);
+        }
     }
 
     private void DuplicateTab(TabPage source)
     {
-        // Same shell, fresh session. In Unit 1 every tab runs the same
-        // PowerShell command line, so a duplicate is just a new tab.
-        _ = source;
-        NewTab();
+        // Same directory, fresh session, default title.
+        TerminalControl? term = TabTerminal(source);
+        string? dir = term != null ? term.CurrentDirectory : null;
+        if (string.IsNullOrEmpty(dir))
+            dir = term != null ? term.StartingDirectory : null;
+        NewTab(dir, "PowerShell");
     }
 
     private void CloseTab(TabPage page)
@@ -264,6 +367,7 @@ public sealed class MainForm : Form
         _tabs.TabPages.Remove(page);
         term?.Dispose();
         page.Dispose();
+        SaveSession();
         if (RealTabCount() == 0)
             Close();
     }
@@ -349,6 +453,15 @@ public sealed class MainForm : Form
                 CloseTab(_tabMenuTarget);
         };
         menu.Items.Add(close);
+
+        var rename = new ToolStripMenuItem("Rename");
+        rename.ForeColor = Color.White;
+        rename.Click += (s, e) =>
+        {
+            if (_tabMenuTarget != null)
+                RenameTab(_tabMenuTarget);
+        };
+        menu.Items.Add(rename);
 
         menu.Items.Add(new ToolStripSeparator());
 
@@ -474,5 +587,67 @@ public sealed class MainForm : Form
         if (next < 0)
             next = _tabs.TabPages.Count - 2;
         _tabs.SelectedIndex = next;
+    }
+}
+
+/// <summary>
+/// Small input dialog for renaming a tab. TextBox prefilled with the
+/// current title; OK with a non-empty name renames, Cancel does
+/// nothing. TabTitle trims the input, so a whitespace-only name
+/// counts as empty and is ignored by RenameTab.
+/// </summary>
+internal sealed class RenameDialog : Form
+{
+    private readonly TextBox _textBox;
+
+    public string TabTitle => _textBox.Text.Trim();
+
+    public RenameDialog(string currentTitle)
+    {
+        Text = "Rename tab";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        StartPosition = FormStartPosition.CenterParent;
+        MinimizeBox = false;
+        MaximizeBox = false;
+        ShowInTaskbar = false;
+        Size = new Size(360, 140);
+        BackColor = TerminalControl.WashColor;
+        ForeColor = Color.White;
+
+        var label = new Label
+        {
+            Text = "Tab name:",
+            AutoSize = true,
+            Location = new Point(12, 14),
+            ForeColor = Color.White,
+            BackColor = TerminalControl.WashColor
+        };
+        _textBox = new TextBox
+        {
+            Text = currentTitle,
+            Location = new Point(12, 34),
+            Width = 320
+        };
+        _textBox.SelectAll();
+        var ok = new Button
+        {
+            Text = "OK",
+            DialogResult = DialogResult.OK,
+            Location = new Point(176, 72),
+            Width = 75
+        };
+        var cancel = new Button
+        {
+            Text = "Cancel",
+            DialogResult = DialogResult.Cancel,
+            Location = new Point(257, 72),
+            Width = 75
+        };
+        AcceptButton = ok;
+        CancelButton = cancel;
+        Controls.Add(label);
+        Controls.Add(_textBox);
+        Controls.Add(ok);
+        Controls.Add(cancel);
     }
 }

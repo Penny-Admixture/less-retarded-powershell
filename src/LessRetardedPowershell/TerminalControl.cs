@@ -524,6 +524,17 @@ public sealed class TerminalControl : Control
         AfterOutputChanged();
     }
 
+    /// <summary>
+    /// Write a note to the per-tab log and show it on screen. Used
+    /// for session-restore fallbacks (a saved directory that no
+    /// longer exists), so the user sees why the tab opened elsewhere.
+    /// </summary>
+    public void AppendSessionNote(string text)
+    {
+        LogDiag(text);
+        AppendNote(text);
+    }
+
     // ---------- grid sizing ----------
 
     private void ComputeGridSize()
