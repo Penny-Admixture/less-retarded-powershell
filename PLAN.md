@@ -403,6 +403,28 @@ not retarded.
   process exited). PipeSession.Respawn now kills a live shell
   first (was orphaning it). Build 0 errors 0 warnings, Dec 12
   ~10:07 EST. MainForm shell-command copy kept in sync.
+  Unit 3b — CTRL+A WHOLE-SESSION + PROMPT-PREFIX COPY (added Dec 12
+  ~10:10-10:11 EST, Penny's restated top priority): Ctrl+A must select
+  the ENTIRE session back to when the tab opened, and the copy must be
+  the literal rendered grid text with the "PS C:\..." prompt prefix on
+  every prompt line — the prompt prefix is directory context, not
+  decoration. Code already did this (SelectAll spans doc row 0 to
+  TotalRows()-1; GetSelectedText returns raw cell chars per line;
+  scrollback unbounded, only cleared by the shell's own mode-3
+  clear-screen). Verified by a new headless harness test/ControlTest/
+  (links the real TerminalControl.cs + PipeSession.cs + MainForm.cs,
+  hidden form never shown, drives the real input path, checks the
+  public copy surface). Run 2 on her PC ~10:17 EST: VERDICT PASS, all
+  8 checks — 205 lines selected (scrollback included), first line the
+  prompt, last line the current prompt, exactly 4 prompt lines, marker
+  + LINE_200 present, post-cd 'PS C:\Users\llm_development>' present,
+  clipboard identical (2,144 chars). Run 1 had one FAIL that was a
+  harness assertion bug (>= 5 prompt lines; true count is 4 — the bare
+  prompt after cd becomes the command row once typed), fixed and
+  re-run clean. Record test/ConPtyTest/PC-RUN-CONTROL-20261212.md.
+  ControlTest.exe 208,440 B sha256 4be9d619... (run 2). Ship lesson:
+  send_to_pc.sh does NOT create the target folder — mkdir it first
+  or chunk 1 fails.
   Unit 4 — STAGE: rebuild + stage the app exe on her PC publish\\,
   verify by dir + certutil -hashfile. NEVER launch the GUI app.
   The staged build is NOT a fix until Penny runs it herself and
