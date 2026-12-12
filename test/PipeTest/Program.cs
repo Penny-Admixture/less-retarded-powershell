@@ -6,22 +6,31 @@ using LessRetardedPowershell;
 
 // Diagnostic only: isolates PipeSession from TerminalControl.
 // Starts pwsh through anonymous pipes (no ConPTY at all), reads
-// output for a few seconds, writes test commands, reads again.
-// Prints everything to stdout so the road can capture it.
-// Two variants: A is the plain shell, B is the app's real startup
-// command line (OutputRendering + prompt function). B also runs a
-// break test: Start-Sleep 30, then Break(), then proves the shell
-// is still alive and responsive. ASCII only.
+// output, writes test commands, reads again. Prints everything to
+// stdout so the road can capture it.
+//
+// Variants: A is the plain shell, B is the app's real startup
+// command line (OutputRendering + prompt function) with a break
+// test, C is a byte-by-byte probe (per-byte echo? backspace?
+// Up arrow?), D is the app command line with NO console at all
+// (does the prompt/echo behavior change without the hidden
+// console?). ASCII only.
 internal static class Program
 {
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint SetErrorMode(uint uMode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FreeConsole();
 
     private const uint SemFailCriticalErrors = 0x0001;
     private const uint SemNoGpfaultErrorBox = 0x8000;
 
     private static readonly StringBuilder Received = new StringBuilder();
     private static readonly object ReceivedLock = new object();
+
+    private const string AppCommandLine =
+        "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"";
 
     private static void Main()
     {
@@ -40,34 +49,20 @@ internal static class Program
 
         RunVariant("A-plain",
             "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"",
-            breakTest: false);
+            breakTest: false, withConsole: true);
         RunVariant("B-app",
-            "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"",
-            breakTest: true);
+            AppCommandLine,
+            breakTest: true, withConsole: true);
+        RunProbe();
+        RunVariant("D-noconsole",
+            AppCommandLine,
+            breakTest: false, withConsole: false);
 
         Console.WriteLine("PIPE-TEST done");
     }
 
-    private static void RunVariant(string name, string commandLine, bool breakTest)
+    private static Thread StartReader(PipeSession session)
     {
-        lock (ReceivedLock)
-        {
-            Received.Clear();
-        }
-        Console.WriteLine("=== VARIANT " + name + " ===");
-        Console.WriteLine("CMD=" + commandLine);
-        var session = new PipeSession();
-        try
-        {
-            session.Start(commandLine, 80, 24);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine("START-FAILED: " + ex.GetType().Name + " " + ex.Message);
-            return;
-        }
-        Console.WriteLine("STARTED IsRunning=" + session.IsRunning + " pid=" + session.ProcessId);
-
         var reader = new Thread(() =>
         {
             var buffer = new byte[4096];
@@ -95,6 +90,30 @@ internal static class Program
         });
         reader.IsBackground = true;
         reader.Start();
+        return reader;
+    }
+
+    private static void RunVariant(string name, string commandLine, bool breakTest, bool withConsole)
+    {
+        lock (ReceivedLock)
+        {
+            Received.Clear();
+        }
+        Console.WriteLine("=== VARIANT " + name + " ===");
+        Console.WriteLine("CMD=" + commandLine);
+        var session = new PipeSession();
+        try
+        {
+            session.Start(commandLine, 80, 24, withConsole);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("START-FAILED: " + ex.GetType().Name + " " + ex.Message);
+            return;
+        }
+        Console.WriteLine("STARTED IsRunning=" + session.IsRunning + " pid=" + session.ProcessId);
+
+        StartReader(session);
 
         Thread.Sleep(3000);
         Dump("AFTER-3S");
@@ -119,6 +138,21 @@ internal static class Program
             Console.WriteLine("WRITING Start-Sleep -Seconds 30");
             session.WriteText("Start-Sleep -Seconds 30\r\n");
             Thread.Sleep(1000);
+            // This harness is a console app, so it already owns a
+            // console and AttachConsole would fail. Detach first,
+            // and swallow our own Ctrl-C so the event aimed at the
+            // child cannot kill this process too.
+            Console.WriteLine("DETACHING own console for Break test");
+            try
+            {
+                bool freed = FreeConsole();
+                Console.WriteLine("FREECONSOLE=" + freed);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("FREECONSOLE-FAILED: " + ex.GetType().Name + " " + ex.Message);
+            }
+            Console.CancelKeyPress += (s, e) => { e.Cancel = true; };
             Console.WriteLine("CALLING Break()");
             PipeBreakResult result = session.Break();
             Console.WriteLine("BREAK-RESULT=" + result);
@@ -131,6 +165,7 @@ internal static class Program
                 {
                     session.Respawn();
                     Console.WriteLine("RESPAWNED IsRunning=" + session.IsRunning + " pid=" + session.ProcessId);
+                    StartReader(session);
                     Thread.Sleep(2000);
                 }
                 catch (Exception ex)
@@ -168,6 +203,80 @@ internal static class Program
         }
     }
 
+    private static void RunProbe()
+    {
+        lock (ReceivedLock)
+        {
+            Received.Clear();
+        }
+        Console.WriteLine("=== VARIANT C-probe ===");
+        Console.WriteLine("CMD=" + AppCommandLine);
+        var session = new PipeSession();
+        try
+        {
+            session.Start(AppCommandLine, 80, 24, true);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("START-FAILED: " + ex.GetType().Name + " " + ex.Message);
+            return;
+        }
+        Console.WriteLine("STARTED IsRunning=" + session.IsRunning + " pid=" + session.ProcessId);
+        StartReader(session);
+        Thread.Sleep(2000);
+        Dump("PROBE-START");
+
+        // One byte at a time, with a pause and a dump after each:
+        // does the shell echo per-byte as keys arrive, or only the
+        // completed line after Enter?
+        Console.WriteLine("PROBE sending 'e'");
+        session.WriteText("e");
+        Thread.Sleep(400);
+        Dump("PROBE-AFTER-e");
+        Console.WriteLine("PROBE sending 'c'");
+        session.WriteText("c");
+        Thread.Sleep(400);
+        Dump("PROBE-AFTER-c");
+        Console.WriteLine("PROBE sending 'h'");
+        session.WriteText("h");
+        Thread.Sleep(400);
+        Dump("PROBE-AFTER-h");
+        Console.WriteLine("PROBE sending 'o'");
+        session.WriteText("o");
+        Thread.Sleep(400);
+        Dump("PROBE-AFTER-o");
+
+        // Backspace: does the shell's line reader erase the last
+        // char, echo something, or take the DEL byte literally?
+        Console.WriteLine("PROBE sending backspace 0x7f");
+        session.Write(new byte[] { 0x7f });
+        Thread.Sleep(400);
+        Dump("PROBE-AFTER-BACKSPACE");
+
+        // Enter: what command actually executes — "ech" (backspace
+        // worked) or "echo" + a DEL byte (it did not)?
+        Console.WriteLine("PROBE sending Enter");
+        session.WriteText("\r\n");
+        Thread.Sleep(1500);
+        Dump("PROBE-AFTER-ENTER");
+
+        // Up arrow: history recall, or garbage in the line?
+        Console.WriteLine("PROBE sending Up arrow ESC [ A");
+        session.WriteText("\x1b[A");
+        Thread.Sleep(400);
+        Dump("PROBE-AFTER-UP");
+        Console.WriteLine("PROBE sending Enter");
+        session.WriteText("\r\n");
+        Thread.Sleep(1500);
+        Dump("PROBE-AFTER-UP-ENTER");
+
+        Console.WriteLine("WRITING exit");
+        session.WriteText("exit\r\n");
+        Thread.Sleep(1500);
+        Console.WriteLine("END IsRunning=" + session.IsRunning + " exit=" + session.GetExitCode());
+        Dump("PROBE-FINAL");
+    }
+
     private static void Dump(string label)
     {
         string text;
@@ -175,7 +284,7 @@ internal static class Program
         {
             text = Received.ToString();
         }
-        string shown = text.Replace("\r", "<CR>").Replace("\n", "<LF>").Replace("\x1b", "<ESC>");
+        string shown = text.Replace("\r", "<CR>").Replace("\n", "<LF>").Replace("\x1b", "<ESC>").Replace("\x7f", "<DEL>");
         Console.WriteLine(label + " bytes=" + Encoding.UTF8.GetByteCount(text));
         Console.WriteLine(label + " text=[" + shown + "]");
     }

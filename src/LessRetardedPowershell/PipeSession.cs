@@ -84,6 +84,7 @@ internal sealed class PipeSession : IDisposable
     private const int StartfUseStdHandles = 0x00000100;
     private const short SwHide = 0;
     private const int CreateNewConsole = 0x00000010;
+    private const int CreateNoWindow = 0x08000000;
     private const int CreateUnicodeEnvironment = 0x00000400;
     private const uint CtrlCEvent = 0;
 
@@ -128,6 +129,25 @@ internal sealed class PipeSession : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GenerateConsoleCtrlEvent(uint dwCtrlEvent, uint dwProcessGroupId);
 
+    // The Ctrl-C event is delivered to every process attached to the
+    // child's console — including us, once we AttachConsole to send
+    // it. Without a handler that swallows it, the default action
+    // terminates the calling process too. The handler is registered
+    // once, kept alive in a static field so the GC never collects
+    // the delegate out from under the OS.
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate bool ConsoleCtrlDelegate(uint dwCtrlType);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetConsoleCtrlHandler(ConsoleCtrlDelegate handler, bool add);
+
+    private static ConsoleCtrlDelegate? _ctrlHandler;
+
+    private static bool OnConsoleCtrl(uint type)
+    {
+        return type == 0 || type == 1;
+    }
+
     /// <summary>What serves the shell: pipes, never a pseudoconsole.</summary>
     public static string SessionKind =>
         "pipe (anonymous pipes, hidden console for Ctrl-C)";
@@ -139,6 +159,7 @@ internal sealed class PipeSession : IDisposable
     private string _commandLine = string.Empty;
     private short _cols;
     private short _rows;
+    private bool _withConsole = true;
     private bool _disposed;
 
     public bool IsRunning { get; private set; }
@@ -150,11 +171,12 @@ internal sealed class PipeSession : IDisposable
 
     public int ProcessId => _processId;
 
-    public void Start(string commandLine, short cols, short rows)
+    public void Start(string commandLine, short cols, short rows, bool withConsole = true)
     {
         _commandLine = commandLine;
         _cols = cols;
         _rows = rows;
+        _withConsole = withConsole;
         Generation++;
 
         var sa = new SecurityAttributes
@@ -191,14 +213,18 @@ internal sealed class PipeSession : IDisposable
         // by SW_HIDE, so no window ever shows) purely so Break can
         // deliver a real Ctrl-C event to it. The std handles are
         // pipes, so the shell reads from stdin and writes to the
-        // pipe, never to that console.
+        // pipe, never to that console. withConsole=false (probe only)
+        // spawns with no console at all, so Break can only kill.
+        int creationFlags = _withConsole
+            ? CreateNewConsole | CreateUnicodeEnvironment
+            : CreateNoWindow | CreateUnicodeEnvironment;
         bool ok = CreateProcess(
             null,
             commandLine,
             IntPtr.Zero,
             IntPtr.Zero,
             true,
-            CreateNewConsole | CreateUnicodeEnvironment,
+            creationFlags,
             IntPtr.Zero,
             null,
             ref startup,
@@ -277,6 +303,16 @@ internal sealed class PipeSession : IDisposable
         if (!IsRunning || _processHandle == IntPtr.Zero)
             return PipeBreakResult.Failed;
 
+        // Install the swallow handler FIRST: GenerateConsoleCtrlEvent
+        // delivers the event to every process attached to the child's
+        // console, including us once we AttachConsole. Without this
+        // handler the default action terminates the caller too.
+        if (_ctrlHandler == null)
+        {
+            _ctrlHandler = OnConsoleCtrl;
+            try { SetConsoleCtrlHandler(_ctrlHandler, true); } catch { }
+        }
+
         bool attached = false;
         try
         {
@@ -317,7 +353,7 @@ internal sealed class PipeSession : IDisposable
     public void Respawn()
     {
         TeardownProcess();
-        Start(_commandLine, _cols, _rows);
+        Start(_commandLine, _cols, _rows, _withConsole);
     }
 
     private void TeardownProcess()

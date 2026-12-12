@@ -384,6 +384,17 @@ not retarded.
   verify by dir + certutil -hashfile. NEVER launch the GUI app.
   The staged build is NOT a fix until Penny runs it herself and
   copy-paste works — say so plainly.
+  Unit 2b — PROBE (added after the first headless run, Dec 12
+  ~09:57 EST): the first run proved pipe mode works BUT showed the
+  shell prints its own prompt with cwd and echoes input lines, so
+  Unit 3 must not print its own prompt or echo locally. The probe
+  settles what the shell's line reader does with single bytes:
+  per-byte echo or line-only echo, backspace (0x7f), Up arrow
+  (ESC [ A) — plus a no-console variant (does prompt/echo change
+  without the hidden console?) and a Break retest with the harness
+  detached from its own console (FreeConsole) and the caller
+  protected by a SetConsoleCtrlHandler swallow handler, with the
+  reader restarted after a respawn.
 - U3 (next): full taskbar treatment (AppUserModelID at process start,
   unique icon, window identity, Start Menu shortcut) + app icon file.
 - U4: Find (Ctrl+F) in the current tab's scrollback.
