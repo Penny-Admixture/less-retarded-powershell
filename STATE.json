@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U1-wezterm-exact: Unit 2 swap-in DONE (WezTerm 20250725 host verified on VM); Unit 3 rebuild+stage + Unit 4 headless test pending",
+  "current_unit": "U1-wezterm-exact: Unit 4 test DONE, fix DISPROVEN (WezTerm host fails like inbox + 1.25.x); remaining options O1/O2/O4/O5/O6/pipe-fallback, none authorized",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,7 +27,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T09:41:58-05:00",
+  "last_updated": "2026-12-12T09:45:52-05:00",
   "local_commit": "8944afd",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -45,7 +45,7 @@
   "remote_push_sha": "8801d649198fce530f1d189d07f224c7179efd42",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
-  "status": "U1-wezterm-exact swap-in DONE Dec 12 ~09:41 EST (Penny 09:39 EST go-ahead despite execution-risk flag): WezTerm-exact 1.22.x files verified on VM, README + verify-only fetch script rewritten. Next: rebuild, stage on PC, headless test x2 (MsConPtyTest bundled, pwsh child). No verdict yet on whether the WezTerm host fixes the no-prompt bug.",
+  "status": "U1-wezterm-exact COMPLETE Dec 12 ~09:46 EST, verdict DISPROVEN: WezTerm-exact 1.22.x host fails identically to inbox conhost and bundled 1.25.x (two headless runs, zero bytes, pwsh 0xC0000005). Host and host age both ruled out. Next splits need Penny word: O1/O2/O4/O5/O6/pipe-fallback.",
   "units": [
     {
       "commit": "d7db8cb",
@@ -118,6 +118,12 @@
       "name": "swap WezTerm-exact 1.22.x ConPTY files into native/conpty (verify-only fetch script)",
       "status": "done_pushed",
       "verified": "conpty.dll 109104 B sha256 375bfb04 + OpenConsole.exe 1153064 B sha256 55b18996, both FileVersion 1.22.2502.04002, hash-verified on VM; README.md rewritten (3592 B); fetch-conpty.sh rewritten verify-only, ASCII clean, verify run exit 0; .gitignore already ignores both binaries; LICENSE.txt present. Nothing launched on her PC in this session. Local 8944afd, remote 8801d649."
+    },
+    {
+      "id": "U1-wezterm-exact-test",
+      "name": "headless WezTerm-exact ConPTY test on PC (2 runs, MsConPtyTest bundled, pwsh child)",
+      "status": "done_fix_disproven",
+      "verified": "Run 1 ~09:44 EST + run 2 ~09:45 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok, pwsh child started, zero bytes after 5s and after MARKER_BUNDLED write, child crashed 0xC0000005 both runs. Record test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md. Fix DISPROVEN, not verified."
     }
   ],
   "pwsh_switch": {
@@ -161,6 +167,16 @@
     "nuget_note": "NuGet Microsoft.Windows.Console.ConPTY version list starts at 1.24.260303001 \u2014 no 1.22.x was ever published, so her WezTerm install is the only source for the exact files.",
     "identify_status": "done Dec 12 ~09:23 EST, read-only probes only",
     "swapin_status": "done Dec 12 ~09:29 EST: WezTerm-exact files landed on VM and hash-verified (conpty.dll 109104 B sha256 375bfb04, OpenConsole.exe 1153064 B sha256 55b18996); README.md rewritten with WezTerm-exact source, versions, sizes, hashes, no-NuGet note, copy command, 1.25.x-disproof history; fetch-conpty.sh rewritten as verify-only (no downloads; 1.22.x was never published on NuGet) and verified OK on VM. Binaries NOT committed (push path rejects binary content). Chunk sources preserved at /tmp/wezterm-exact/ (conpty.dll.b64, OpenConsole.exe.b64, extract_chunk.py); .b64 files remain on her PC at C:\\Users\\llm_development\\wezterm-conpty\\ (harmless). Resume after Penny 09:39 EST plain-words go-ahead despite the execution-risk flag on the working files. Pushed Dec 12 ~09:43 EST: local 8944afd, remote 8801d649.",
-    "swapin_verified": "VM: native/conpty/conpty.dll 109104 B sha256 375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777; native/conpty/OpenConsole.exe 1153064 B sha256 55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4; fetch-conpty.sh verify run exit 0, ASCII clean."
+    "swapin_verified": "VM: native/conpty/conpty.dll 109104 B sha256 375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777; native/conpty/OpenConsole.exe 1153064 B sha256 55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4; fetch-conpty.sh verify run exit 0, ASCII clean.",
+    "test": {
+      "authorized": "Penny Dec 12 ~09:39 EST (plain-words go-ahead to finish the swap despite the execution-risk flag)",
+      "tool": "MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9, bundled mode, SetErrorMode first; zero shared code with the app.",
+      "host_files_on_pc": "conpty-test-ms: conpty.dll 109104 B sha256 375bfb04 + OpenConsole.exe 1153064 B sha256 55b18996, both WezTerm 1.22.2502.04002, hash-verified on PC after copy from publish.",
+      "staged_app": "publish on PC: LessRetardedPowershell.exe 203386 B sha256 fb6ecce36293bae441ecfd3caf722527a4df20945bbe192240e71b253d0d7089 (fresh VM rebuild, bundled-loader strings present); conpty.dll + OpenConsole.exe WezTerm-exact, hash-verified. NOT a fix.",
+      "run1": "~09:44 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok hPC=46981872, child pid 49788, AFTER-5S bytes=0, AFTER-WRITE bytes=0, child exit 3221225794 (0xC0000005).",
+      "run2": "~09:45 EST: identical, child pid 50292, zero bytes both checks, exit 3221225794 (0xC0000005).",
+      "verdict": "DISPROVEN Dec 12 ~09:45 EST. WezTerm-exact 1.22.x host fails identically to inbox conhost and bundled 1.25.x. Console host is NOT the variable and host AGE is not the variable. Break is deeper than the host. Remaining difference is how WezTerm drives the host (its own PTY session setup / child spawn path / environment) vs CreatePseudoConsole + CreateProcess. No fault dialog either run; SetErrorMode suppression worked.",
+      "record": "test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md"
+    }
   }
 }
