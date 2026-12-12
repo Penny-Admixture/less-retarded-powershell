@@ -193,6 +193,27 @@ public sealed class TerminalControl : Control
     private List<CompletionEntry> _completionMatches = new List<CompletionEntry>();
     private int _completionIndex = -1;
 
+    // Rainbow prompt (U7-5): each new prompt gets the next color in a
+    // fixed 7-step bright saturated rainbow sequence, wrapping. Only
+    // the prompt span ("PS <path>> ") is colored; commands and output
+    // stay default — no syntax highlighting. The index advances when
+    // DetectPrompt finds a prompt where there was none (transition,
+    // or a new prompt document row) — never on every AppendText at
+    // the same prompt. Blue is the dimmest of the set on a dark wash;
+    // brighten it on Penny's word if she finds it hard to read.
+    private static readonly Color[] RainbowColors = new Color[]
+    {
+        Color.FromArgb(255, 0, 0),     // red #FF0000
+        Color.FromArgb(255, 128, 0),   // orange #FF8000
+        Color.FromArgb(255, 255, 0),   // yellow #FFFF00
+        Color.FromArgb(0, 255, 0),     // green #00FF00
+        Color.FromArgb(0, 255, 255),   // cyan #00FFFF
+        Color.FromArgb(0, 0, 255),     // blue #0000FF
+        Color.FromArgb(255, 0, 255),   // magenta #FF00FF
+    };
+
+    private int _rainbowIndex = -1;
+
     // Echo suppression. The shell echoes exactly what was sent (probe
     // proved per-byte echo), so the app strips the exact sent bytes
     // from the front of the incoming stream — otherwise every
@@ -740,11 +761,13 @@ public sealed class TerminalControl : Control
         }
         // A new prompt — the first one, or a fresh row after a command
         // — refreshes the completion cache (a directory change and a
-        // completed command both land here) and resets any cycle.
+        // completed command both land here), resets any cycle, and
+        // advances the rainbow prompt color.
         if (!wasAtPrompt || _inputStartDocRow != prevStartRow)
         {
             RefreshCompletionCache();
             ResetCompletion();
+            AdvanceRainbowPrompt();
         }
         if (_inputLine.Length > 0)
             EchoBufferedInput();
@@ -781,6 +804,23 @@ public sealed class TerminalControl : Control
         _completionPrefix = string.Empty;
         _completionMatches = new List<CompletionEntry>();
         _completionIndex = -1;
+    }
+
+    /// <summary>
+    /// Rainbow prompt: advance to the next color in the fixed sequence
+    /// and recolor this prompt line's prompt-span cells
+    /// (0.._inputStartCol-1). The grid is per-cell, so later typed or
+    /// output chars on the same line are unaffected.
+    /// </summary>
+    private void AdvanceRainbowPrompt()
+    {
+        _rainbowIndex = (_rainbowIndex + 1) % RainbowColors.Length;
+        Color color = RainbowColors[_rainbowIndex];
+        if (_cursorRow < 0 || _cursorRow >= _screen.Count)
+            return;
+        Line line = _screen[_cursorRow];
+        for (int i = 0; i < _inputStartCol && i < line.Cells.Count; i++)
+            line.Cells[i].Fore = color;
     }
 
     /// <summary>

@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U7-5 in progress (rainbow prompt in TerminalControl)",
+  "current_unit": "U7-6 in progress (ControlTest harness extension + PC run + record file)",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -216,7 +216,8 @@
     {
       "id": "U7-5",
       "name": "Rainbow prompt in TerminalControl",
-      "status": "pending"
+      "status": "done",
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; live color-sequence checks deferred to U7-6 harness on PC"
     },
     {
       "id": "U7-6",
