@@ -140,11 +140,14 @@ internal static class Program
             "AppPaths.AppDir points at the fresh temp dir (real session/history/logs untouched)");
 
         // Known files for tab completion: fragment "ap" matches
-        // apple.txt, apples\ (a directory), apricot.txt, avocado.txt
-        // in that alphabetical order; banana.txt must never match.
+        // apple.txt, apples\ (a directory), apricot.txt, apt.txt in
+        // that alphabetical order; banana.txt must never match.
+        // (Run 2/3 used avocado.txt here — it starts with "av", not
+        // "ap", so it never matched and the cycle wrapped early. The
+        // app was right; the test data was wrong.)
         File.WriteAllText(Path.Combine(_completionDir, "apple.txt"), string.Empty);
         File.WriteAllText(Path.Combine(_completionDir, "apricot.txt"), string.Empty);
-        File.WriteAllText(Path.Combine(_completionDir, "avocado.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(_completionDir, "apt.txt"), string.Empty);
         File.WriteAllText(Path.Combine(_completionDir, "banana.txt"), string.Empty);
         Directory.CreateDirectory(Path.Combine(_completionDir, "apples"));
 
@@ -479,8 +482,8 @@ internal static class Program
             case 24:
                 PressKey(_control, Keys.Tab);
                 LogCompletionState(_control, "after Tab 4");
-                Check(InputLine(_control) == "avocado.txt",
-                    "completion: Tab 4 gives avocado.txt");
+                Check(InputLine(_control) == "apt.txt",
+                    "completion: Tab 4 gives apt.txt");
                 _step = 25;
                 break;
             case 25:
@@ -527,6 +530,16 @@ internal static class Program
                 fixture.Tabs.Add(new SessionTab { Directory = _restoreDirB, Title = "Fin game" });
                 new SessionStore(_appTestDir).Save(fixture);
                 _mainForm = new MainForm();
+                // The form is never shown, so layout never runs and
+                // the tab terminals keep their 200x100 default size
+                // (20 cols) — a long prompt wraps across rows and
+                // DetectPrompt never fires (Run 3: both terminals
+                // printed their prompts but stayed off-prompt for
+                // 30 s). Size the terminals explicitly BEFORE any
+                // handle is created, so the session starts at 140
+                // cols and the prompt fits on one row.
+                foreach (var tab in GetMainFormTabs())
+                    tab.term.Size = new System.Drawing.Size(1280, 720);
                 Log("MainForm created handle=" + _mainForm.Handle);
                 // Force each terminal's handle: a non-selected tab
                 // page's handle is created lazily, so its shell would
