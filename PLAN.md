@@ -187,9 +187,17 @@ not retarded.
   ghostly hairline outlines, soft selection wash, custom ghost
   scrollbar, dark translucent menus, dark title bar), big window
   (WezTerm config scan at runtime, 85% of screen fallback).
-  PC verification pending: kill the old instance (PID 19104) first (the
-  running exe locks the file), reship, relaunch, screenshot, read the
-  .diag file.
+  STAGED Dec 12, 2026 ~06:38 EST, NOT VERIFIED: the fix-round exe
+  (201,338 B) is on her PC at
+  C:\Users\llm_development\less-retarded-powershell\publish\
+  (verified by dir: 201,338 bytes, timestamp 06:29 AM). No instance is
+  running (all killed). Penny's order Dec 12 ~06:36 EST: STOP launching
+  the app on her PC — no more unprompted launches, it steals her
+  screen while she works. Do not launch again until she explicitly
+  says to run it. She will run it herself via run.bat when ready, or
+  tell us to launch it. The fix-round build has NOT been verified on
+  her PC. Do not claim it is verified, and do not treat the 06:33
+  screenshot as fix-round evidence.
   DISK: C: is at ~20.7 GB free (her clear landed); F: is at 0 GB free,
   so write nothing to F:.
 - U2 (next): full taskbar treatment (AppUserModelID at process start,
@@ -232,6 +240,43 @@ not retarded.
   opened with two PowerShell tabs (and two ConPTY sessions) instead of
   one. Fix: attach the handler after the first NewTab(). This is fixed
   in the U1 fix round.
+- 2026-12-12 ~06:36 EST, STOP-LAUNCH ORDER (Penny): she NEVER ran any
+  build herself — both windows she screenshotted popped up on their
+  own (my verification launches). No more unprompted launches. All
+  future on-PC verification goes through her word first. The fix-round
+  build is staged on her PC (exe 201,338 B) and no instance is running.
+- 2026-12-12 ~06:31-06:38 EST, NO-PROMPT DIAGNOSIS (fix-round build,
+  from the .diag files — the bug is in the ConPTY output path, NOT
+  the render control): two sessions, both started cleanly
+  (session-started, reader-started). The 06:30:03 session started at
+  cols=178 rows=45, client=3230x1720 (the big laid-out window). The
+  reader thread started and then BLOCKED in OutputStream.Read — zero
+  bytes ever received, no first-output line, no reader exception, no
+  reader exit. The child powershell.exe processes were ALIVE (PIDs
+  44972 and 38708, parent = the app) and conhost.exe --headless was
+  running for both sessions (PIDs 24164, 42020), so the PTY is created
+  and the child is attached — but no output ever reaches the reader.
+  The per-tab logs stayed header-only (144 B). The render control
+  never got any text to paint, so it is not a painting bug. The pipes,
+  CreatePseudoConsole call, and CreateProcess PTY attribute all match
+  the Microsoft ConPTY sample on inspection; the reader reads the
+  correct pipe end (outputRead). Root cause still unknown.
+  DIAGNOSTIC TOOL: test/ConPtyTest/ — a minimal console app reusing
+  the exact ConPtySession class, starts powershell, reads 5 s, writes
+  "echo MARKER123", reads 3 s, prints what arrived. Built cleanly on
+  the VM (164,290 B). NOT run on her PC — needs her word first.
+  The two sessions started 95 s apart (06:30:03 and 06:31:38), so the
+  second tab was NOT a startup duplicate — it came later (most likely
+  a "+" click while she was looking at the window). The startup
+  double-tab fix appears to hold, but do not over-claim it: the 06:33
+  screenshot is not fix-round evidence per her order.
+- 2026-12-12 ~06:22 EST, SEND LESSON: send_to_pc.sh does NOT verify
+  or retry the certutil decode step — a road flap during the decode
+  leaves the OLD exe on disk while the script exits 0. Always verify
+  the exe size with dir after shipping; if it is stale, run the
+  certutil -decode manually and re-check. (That is what happened to
+  the first fix-round ship: the .b64 landed but the exe stayed
+  189,562 B until a manual decode wrote 201,338 B.)
 - 2026-12-12 ~06:09 EST, WEZTERM CONFIG: %USERPROFILE%\.wezterm.lua
   EXISTS; %APPDATA%\wezterm\wezterm.lua does NOT exist. The config has
   NO initial_cols / initial_rows (findstr over the whole file found
