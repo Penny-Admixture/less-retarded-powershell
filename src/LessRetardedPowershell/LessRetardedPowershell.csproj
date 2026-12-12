@@ -16,4 +16,16 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
+  <!-- Taskbar icon (U8): the app icon, taken from the .ico the build
+       decodes from assets/LessRetardedPowershell.ico.b64 before
+       publishing. The condition keeps the build green when the .ico
+       has not been decoded yet (the code-drawn fallback then applies). -->
+  <PropertyGroup Condition="Exists('assets\LessRetardedPowershell.ico')">
+    <ApplicationIcon>assets\LessRetardedPowershell.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('assets\LessRetardedPowershell.ico')">
+    <EmbeddedResource Include="assets\LessRetardedPowershell.ico" />
+  </ItemGroup>
+
 </Project>

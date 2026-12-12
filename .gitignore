@@ -6,3 +6,4 @@ publish/
 *.suo
 native/conpty/conpty.dll
 native/conpty/OpenConsole.exe
+src/LessRetardedPowershell/assets/*.ico

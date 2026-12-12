@@ -762,7 +762,35 @@ not retarded.
   (TaskbarIdentity.cs, icon assets + generator script, Program.cs
   wiring, MainForm hookup in OnHandleCreated, csproj
   ApplicationIcon + EmbeddedResource conditional, build-publish.bat
-  decode + copy, .gitignore assets/*.ico). U8-2 build + verify
+  decode + copy, .gitignore assets/*.ico).
+  U8-1 DONE Dec 12, 2026 ~16:00 EST: TaskbarIdentity.cs (new, the
+  full module: SetProcessAppUserModelId, icon chain, per-window
+  property store, IShellLink/IPersistFile shortcut helpers,
+  EnsureStartMenuShortcut, ApplyToWindow, identity.log); icon
+  generator src/LessRetardedPowershell/assets/make-icon.py + the
+  .ico (15,820 B, 7 sizes, sha256 52e498f9...) + the .b64 text the
+  repo carries (21,374 chars, round-trips byte-identical — the
+  generator re-run reproduces the same sha256). The icon files live
+  in src/LessRetardedPowershell/assets/, NOT repo-root assets/ —
+  the csproj and build-publish.bat both resolve the .ico relative
+  to the project dir, so that is where the generator writes it
+  (the U8-0 spec's bare "assets/" shorthand means this folder).
+  Program.cs now calls TaskbarIdentity.SetProcessAppUserModelId()
+  (the SetErrorMode flags are unchanged: SEM_FAILCRITICALERRORS |
+  SEM_NOGPFAULTERRORBOX); MainForm.OnHandleCreated calls
+  ApplyToWindow + EnsureStartMenuShortcut after the DWM calls;
+  csproj gains the conditional ApplicationIcon + EmbeddedResource;
+  build-publish.bat decodes the .b64 with certutil before publish
+  and copies the .ico into publish\ after. VM VERIFY: dotnet build
+  0 errors 0 warnings; dotnet publish produced
+  LessRetardedPowershell.exe 279,162 B sha256
+  9b60ea4271daf033873a44f2938ba78c6d50b2ca4aa936f8e75d2030cadd41f4,
+  and the 256 px PNG from the .ico is embedded verbatim in the exe
+  (PNG bytes present). NOT yet staged on the PC (U8-3) and the
+  ControlTest identity checks + PC run are U8-2 — the property
+  store and shortcut code paths are unproven on Windows until
+  then; the build proof above is the compile + resource proof only.
+  U8-2 build + verify
   (VM build 0 errors 0 warnings + publish; .ico parsed on the VM
   — 7 sizes, valid PNG entries; published exe contains the 256 px
   PNG bytes; ControlTest extended with identity checks — hidden

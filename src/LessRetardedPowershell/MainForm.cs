@@ -149,6 +149,12 @@ public sealed class MainForm : Form
         catch
         {
         }
+        // Taskbar identity (U8): window icon + per-window property
+        // store, then the Start Menu shortcut (created when missing
+        // or stale). Best-effort, never throws; every step logs to
+        // identity.log. Runs here because the handle now exists.
+        TaskbarIdentity.ApplyToWindow(this);
+        TaskbarIdentity.EnsureStartMenuShortcut();
     }
 
     private Size DefaultWindowSize()

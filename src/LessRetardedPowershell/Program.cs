@@ -6,9 +6,6 @@ namespace LessRetardedPowershell;
 
 internal static class Program
 {
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
-
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint SetErrorMode(uint uMode);
 
@@ -32,16 +29,10 @@ internal static class Program
             // must still open.
         }
 
-        // Identity first, before any window exists. Full taskbar treatment
-        // (icon, shortcut) is Unit 2.
-        try
-        {
-            SetCurrentProcessExplicitAppUserModelID("PennyAdmixture.LessRetardedPowershell");
-        }
-        catch
-        {
-            // Identity is best-effort in Unit 1; the terminal must still open.
-        }
+        // Taskbar identity (U8), step 1: the process AppUserModelID,
+        // set before any window exists, so the taskbar never sees a
+        // window without an identity. Logs to identity.log.
+        TaskbarIdentity.SetProcessAppUserModelId();
 
         ApplicationConfiguration.Initialize();
         Application.Run(new MainForm());
