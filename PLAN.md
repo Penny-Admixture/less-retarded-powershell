@@ -43,11 +43,14 @@ not retarded.
     the real default log location, and the live session keeps appending
     to its original log file untouched.
   The + button for a new tab is already in the spec — keep it.
-- Ctrl+C copies the selection to the clipboard WHEN THERE IS A SELECTION.
-  When there is NO selection, Ctrl+C sends the interrupt (break) to the
-  shell. This is the only sane reading: she asked for Ctrl+C to copy, but
-  she must still be able to stop a running command. Stated in the README so
-  it is not a surprise.
+- Ctrl+C is COPY, always (Penny, Dec 12, 2026 ~09:11 EST — supersedes the
+  context-sensitive compromise below). She copies far more often than she
+  breaks a command, so the frequent action gets the easy key. Break moves
+  to Ctrl+Shift+C (her first choice) or Alt+C. This replaces the old rule
+  that Ctrl+C copied when there was a selection and broke when there was
+  not — that was Finn's unconfirmed compromise, now overruled. Follow-up
+  unit after the ConPTY fix lands; do not fold it into the running
+  bundled-ConPTY worker's brief.
 - Right-click NEVER pastes. The right-click menu is CONTEXT-SENSITIVE
   (Penny, Dec 12, 2026 ~05:48 EST): right-clicking ON or OVER selected
   text shows a menu with Copy and Select All. Right-clicking with NO
