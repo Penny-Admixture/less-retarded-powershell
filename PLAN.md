@@ -685,3 +685,129 @@ not retarded.
   while the script exits 0 — the Dec 12 ~06:22 lesson). Stage to
   less-retarded-powershell\publish\LessRetardedPowershell.exe, never
   launch the GUI on her PC.
+
+- U8 — TASKBAR ICON + FULL TASKBAR TREATMENT (Penny, Dec 12, 2026
+  ~15:48 EST — "can we get a taskbr icon"). She wants the app to have
+  a real taskbar icon. Full treatment per
+  ~/workspace/bridge-kit/TASKBAR-TREATMENT.md — all five steps,
+  every one of them, from this build on:
+  Step 1 — Process AppUserModelID before any window exists. It is
+  already called in Program.cs; U8 moves it into
+  src/LessRetardedPowershell/TaskbarIdentity.cs, logs the result
+  (success or the error), and never stays silent about it.
+  Step 2 — Icon on the app AND the window. New file
+  src/LessRetardedPowershell/TaskbarIdentity.cs owns it. The icon
+  is a NEW mark, drawn in code and shipped as a multi-size .ico
+  (16/24/32/48/64/128/256): a dark ghost tile (the house look —
+  near-black wash, ghostly white hairline outline) with a bright
+  cyan ">_" prompt mark. Bold shapes only — at 16 px it still reads
+  as a cyan prompt mark on dark, recognizably a terminal. No
+  existing icon file is in the repo (checked Dec 12 ~15:50 EST —
+  no .ico, no .png anywhere), so this is a fresh design, not a
+  reuse. The repo carries assets/LessRetardedPowershell.ico.b64
+  (base64 TEXT — the GitHub push path rejects binary .ico, same
+  as cloud-fastlane). The build decodes it to
+  assets/LessRetardedPowershell.ico (gitignored) BEFORE dotnet
+  publish: build-publish.bat does the decode on her PC
+  (certutil -decode) and copies the .ico into publish\ next to
+  the exe; the VM build decodes with python3 base64 first. The
+  csproj sets ApplicationIcon + an EmbeddedResource for the .ico,
+  both conditional on the decoded file existing, so a build without
+  the decode step still succeeds (icon just comes from the runtime
+  fallback instead of the exe resource). Runtime fallback chain,
+  every attempt logged: embedded .ico resource, then the
+  materialized %LOCALAPPDATA%\LessRetardedPowershell\
+  LessRetardedPowershell.ico (written from the embedded bytes
+  when missing or stale), then <exe dir>\
+  LessRetardedPowershell.ico, then the same mark drawn in code
+  (System.Drawing). Never a null icon, never silent.
+  Step 3 — Per-window property store. In MainForm.OnHandleCreated,
+  after the DWM title-bar calls: SHGetPropertyStoreForWindow on
+  the form handle, then SetValue + Commit for PKEY_AppUserModel_ID
+  (same ID as step 1), PKEY_AppUserModel_RelaunchIconResource
+  "<materialized .ico path>,0", PKEY_AppUserModel_
+  RelaunchDisplayNameResource "Less Retarded Powershell", and
+  PKEY_AppUserModel_RelaunchCommand (the repo run.bat when it
+  exists next to the exe's folder, else the exe path itself). All
+  values VT_LPWSTR PROPVARIANTs. Property set fmtid
+  {9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}; pids: RelaunchCommand
+  2, RelaunchIconResource 3, RelaunchDisplayNameResource 4, ID 5.
+  Log every SetValue/Commit result. A failed identity step never
+  stops the app starting — it just gets logged.
+  Step 4 — Start Menu shortcut with the ID stamped on it.
+  <Start Menu>\Programs\Less Retarded Powershell.lnk, created and
+  verified on EVERY startup (idempotent — rewrite only when
+  missing or stale), target = run.bat (else the exe), IconLocation
+  = the materialized .ico path, and the AppUserModelID written
+  into the shortcut's own property store (IShellLink + IPersistFile
+  load + IPropertyStore set PKEY_AppUserModel_ID + Commit + Save).
+  This is the shell's durable identity-to-icon anchor — the piece
+  an installer gives Excel and a bare script never has.
+  Step 5 — Log every step's result at startup to
+  %LOCALAPPDATA%\LessRetardedPowershell\identity.log (append,
+  timestamped, best-effort, never throws). Never silent: the
+  cloud-fastlane Build 34 lesson — an unrecorded identity call
+  leaves no way to tell whether it even ran when a button goes
+  missing.
+  WinForms reality note (recorded here so the next worker does not
+  re-derive it): this app is a native .NET exe, not a Python
+  script hosted by pythonw.exe, so the process image IS the app's
+  own — the embedded <ApplicationIcon> and the window icon are
+  the durable anchors, and the property store + shortcut are the
+  belt-and-braces. The Python reference (cloud-fastlane taskbar.py)
+  shapes the module (function-local COM/ctypes imports, never
+  raises) but the P/Invoke surface is WinForms/.NET, not Qt.
+  Units (SPIT & COMMIT, verify-commit-push per unit, full files,
+  ASCII): U8-0 spec (this section + STATE). U8-1 implementation
+  (TaskbarIdentity.cs, icon assets + generator script, Program.cs
+  wiring, MainForm hookup in OnHandleCreated, csproj
+  ApplicationIcon + EmbeddedResource conditional, build-publish.bat
+  decode + copy, .gitignore assets/*.ico). U8-2 build + verify
+  (VM build 0 errors 0 warnings + publish; .ico parsed on the VM
+  — 7 sizes, valid PNG entries; published exe contains the 256 px
+  PNG bytes; ControlTest extended with identity checks — hidden
+  MainForm, Icon non-null, property-store ID round-trips to the
+  AppUserModelID, identity.log lines present, Start Menu shortcut
+  exists with the ID stamped (harness uses temp-folder overrides
+  so it never touches her real Start Menu) — PC run + record file;
+  existing U7 checks must keep passing). U8-3 stage exe + .ico to
+  the PC (tasklist first; if LessRetardedPowershell.exe is
+  running, stage as .new.exe and report the swap step — NEVER kill
+  her terminal; verify size + certutil SHA256; do NOT assume which
+  build is on disk — verify by hash, because the parent is swapping
+  the U7 exe in parallel). Report: what the icon is, identity +
+  shortcut verification, per-unit commits, staged exe hash + path,
+  how Penny tries it. Penny is final acceptance — ready for her to
+  run, never declared done.
+
+- U9 — START WITH WINDOWS (Penny, Dec 12, 2026 ~15:49 EST — she
+  uses the app all the time, so it should start with Windows).
+  Folded in as the next unit after U8.
+  Startup-folder shortcut, NOT a registry Run key: the shortcut
+  lives at %APPDATA%\Microsoft\Windows\Start Menu\Programs\
+  Startup\Less Retarded Powershell.lnk, target =
+  LessRetardedPowershell.exe, carrying the same AppUserModelID
+  (PennyAdmixture.LessRetardedPowershell) stamped in its property
+  store. The Startup folder is preferred specifically because she
+  can remove it herself by deleting the file — no regedit needed.
+  The app does NOT re-create the Startup shortcut on startup, so
+  deleting it turns autostart off for good. The final report says
+  exactly where the shortcut lives and how to remove it.
+  In-app toggle: a checkable "Start with Windows" item in the tab
+  right-click menu (after Save Log As, behind a separator),
+  checked = the Startup shortcut exists; clicking it creates or
+  deletes the shortcut via TaskbarIdentity. It fits cleanly — the
+  same helper that builds the Start Menu shortcut builds this one.
+  CLI flags for staging: Program.Main handles --install-startup and
+  --remove-startup BEFORE any UI (no window is ever shown), so
+  staging installs autostart by running the staged exe with the
+  flag. Exit 0 on success, 1 on failure, result in identity.log.
+  Units: U9-0 spec (this section + STATE). U9-1 implementation
+  (StartupShortcut methods + CLI flags + toggle menu item). U9-2
+  verify (harness checks with a temp-folder override — create,
+  exists-check, delete, toggle round-trip — plus a CLI flag run on
+  the PC with the staged exe; record file). U9-3 stage (rebuild +
+  restage the exe, run --install-startup on the PC, verify the
+  .lnk exists in the Startup folder, points at the right exe, and
+  carries the AppUserModelID; report the shortcut path and the
+  removal steps).
