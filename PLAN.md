@@ -425,10 +425,20 @@ not retarded.
   ControlTest.exe 208,440 B sha256 4be9d619... (run 2). Ship lesson:
   send_to_pc.sh does NOT create the target folder — mkdir it first
   or chunk 1 fails.
-  Unit 4 — STAGE: rebuild + stage the app exe on her PC publish\\,
-  verify by dir + certutil -hashfile. NEVER launch the GUI app.
+  Unit 4 — STAGE: DONE Dec 12 ~10:24 EST. App republished
+  (pipe-mode build) and staged on her PC at
+  C:\Users\llm_development\less-retarded-powershell\publish\
+  LessRetardedPowershell.exe — 212,090 B, sha256
+  3690614706836441ac444da6318f148764e58e2a0fdf5abccc06deb5f631df80,
+  verified by dir + certutil -hashfile (exact match with the local
+  publish). GUI NEVER launched. The old WezTerm-exact conpty.dll +
+  OpenConsole.exe still sit next to it in publish\ — inert, the
+  pipe-mode app never loads them; left in place, not deleted.
   The staged build is NOT a fix until Penny runs it herself and
-  copy-paste works — say so plainly.
+  copy-paste works — say so plainly. C: free ~8.5 GiB at stage time
+  (9,093,177,344 bytes), down from ~10.38 GiB ~10 min earlier —
+  a ~1.3 GB drop not from this staging (the exe is 212 KB);
+  something else on her PC is writing; not investigated here.
   Unit 2b — PROBE (added after the first headless run, Dec 12
   ~09:57 EST): the first run proved pipe mode works BUT showed the
   shell prints its own prompt with cwd and echoes input lines, so

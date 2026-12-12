@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U2-pipe Unit 3b DONE + pushed (ControlTest PASS 8/8 on PC); Unit 4 next: stage app exe on PC, verify by dir + hash, NEVER launch GUI",
+  "current_unit": "U2-pipe ALL UNITS DONE (1, 2, 2b, 3, 3b, 4). Pipe-fallback built, headless-verified on PC, staged. Awaiting Penny running it herself.",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,7 +27,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T15:22:43+00:00",
+  "last_updated": "2026-12-12T15:25:28+00:00",
   "local_commit": "99138e0",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -45,7 +45,7 @@
   "remote_push_sha": "f577ffcf3f2b64927e302dd38422c1671e200461",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
-  "status": "U2-pipe Unit 3b done Dec 12 ~10:17 EST. ControlTest PASS 8/8 on her PC: Ctrl+A selects whole session (205 lines, scrollback included), copy is literal grid text with prompt prefix on every prompt line incl. post-cd PS C:\\Users\\llm_development> (directory context), clipboard identical (2144 chars). Run 1 had 1 FAIL that was a harness assertion bug (expected >=5 prompt lines, true count 4); fixed and re-run clean. Unit 4 next.",
+  "status": "U2-pipe complete Dec 12 ~10:24 EST. Pipe-mode app staged on her PC (212090 B, sha256 36906147..., verified by dir + certutil, GUI never launched). ControlTest PASS 8/8: Ctrl+A selects whole session (205 lines), copy is literal grid text with prompt prefix on every prompt line. Break: Ctrl-C event sent, unproven to interrupt; 2.5 s escalation to kill+respawn. Per Penny 10:10 EST the two pipe-mode losses (no full-screen TUIs, no hidden password prompts) are NO loss to her. C: free ~8.5 GiB at stage time, down ~1.3 GB in ~10 min from something else on her PC (not this staging).",
   "units": [
     {
       "commit": "d7db8cb",
@@ -164,6 +164,14 @@
       "commit": "99138e0",
       "push": "f577ffcf3f2b64927e302dd38422c1671e200461",
       "verified": "ControlTest run 2 on PC ~10:17 EST: VERDICT PASS 8/8, failures=0; record PC-RUN-CONTROL-20261212.md"
+    },
+    {
+      "id": "U2-pipe-unit4",
+      "name": "Stage pipe-mode app exe on PC (verify by dir + hash, never launch GUI)",
+      "status": "done_verified",
+      "commit": "",
+      "push": "",
+      "verified": "Staged Dec 12 ~10:24 EST: 212090 B sha256 36906147... verified by dir + certutil on PC; GUI never launched"
     }
   ],
   "pwsh_switch": {
@@ -228,6 +236,7 @@
     "unit2b": "done Dec 12 ~10:00 EST: PipeSession gains optional withConsole=false start + SetConsoleCtrlHandler swallow handler installed in Break() before AttachConsole (a Ctrl-C event is delivered to every process attached to the child console, including the caller). PipeTest gains: restartable reader (StartReader), FreeConsole + CancelKeyPress swallow before the Break test, byte-by-byte probe (per-byte echo? backspace 0x7f? Up arrow ESC [ A?), and a no-console variant. Build 0 errors 0 warnings. PipeTest.exe 170422 B sha256 89760d7e1092952f7fa6e2f77ff7ea44c672f750f5d83aaa0dfab48841ad45b8. Local a7acfec, remote 2b9ab9828ec3b99ffc6326046ed356223d6e52df.",
     "unit2b_run": "probe run Dec 12 ~10:02 EST, PipeTest 170422 B sha256 89760d7e, EXIT 0 ~50 s. Variants A/B re-ran identically (all True). Break: FREECONSOLE=True, BREAK-RESULT=CtrlCEventSent, but NO new prompt and the queued echo never executed in 4 s; exit 259 (still alive). Event unproven; kill+respawn fallback proven in run 1. Probe: per-byte echo confirmed (41/42/43/44 bytes); backspace 0x7f echoed literally and executed as echo<DEL> (command not recognized); Up arrow ESC [ A echoed literally and executed as <ESC>[A (command not recognized). Variant D no-console: profile BufferSize 200,3000 and WindowSize 150 sets throw SetValueInvocationException (1543 B red errors at startup); everything else works. Hidden console REQUIRED for profile compatibility. Orphaned pwsh pid 51720 (30 s sleep + queued echo + exit) exits on its own. Record PC-RUN-PIPE-20261212.md (probe section appended).",
     "unit3_run": "Unit 3 built Dec 12 ~10:07 EST: TerminalControl.cs rewired (PipeSession field, local input buffer + echo, DetectPrompt on shell PS prompt, StripEcho byte-exact, DoBreak + 2.5 s escalation timer, respawn-aware ReaderLoop), PipeSession.Respawn kills a live shell first + bumps Generation BEFORE teardown (race fix), MainForm shell-command copy synced, ConPty.cs retained unused. Build 0 errors 0 warnings.",
-    "unit3b_run": "ControlTest run 2 Dec 12 ~10:17 EST: VERDICT PASS, 8/8 checks, failures=0. ControlTest.exe 208440 B sha256 4be9d61906814b98e4f96585cde4700b23fe348767e8c70ee6ff157e54ee2186. 205 lines selected (scrollback included, visible ~45 rows), first line prompt, last line current prompt, exactly 4 prompt lines, marker + LINE_200 present, post-cd PS C:\\Users\\llm_development> present, clipboard == selected (2144 chars). Run 1 (10:14 EST, sha 3ac049d1) had 1 FAIL: harness asserted >=5 prompt lines; true count is 4 (bare prompt after cd becomes the command row once typed) \u2014 harness bug, not the app. Record PC-RUN-CONTROL-20261212.md. Road flapped twice, recovered on its own."
+    "unit3b_run": "ControlTest run 2 Dec 12 ~10:17 EST: VERDICT PASS, 8/8 checks, failures=0. ControlTest.exe 208440 B sha256 4be9d61906814b98e4f96585cde4700b23fe348767e8c70ee6ff157e54ee2186. 205 lines selected (scrollback included, visible ~45 rows), first line prompt, last line current prompt, exactly 4 prompt lines, marker + LINE_200 present, post-cd PS C:\\Users\\llm_development> present, clipboard == selected (2144 chars). Run 1 (10:14 EST, sha 3ac049d1) had 1 FAIL: harness asserted >=5 prompt lines; true count is 4 (bare prompt after cd becomes the command row once typed) \u2014 harness bug, not the app. Record PC-RUN-CONTROL-20261212.md. Road flapped twice, recovered on its own.",
+    "unit4_run": "Unit 4 staged Dec 12 ~10:24 EST: LessRetardedPowershell.exe 212090 B sha256 3690614706836441ac444da6318f148764e58e2a0fdf5abccc06deb5f631df80, C:\\Users\\llm_development\\less-retarded-powershell\\publish\\LessRetardedPowershell.exe, verified by dir + certutil -hashfile (exact match). GUI NEVER launched. Old WezTerm-exact conpty.dll + OpenConsole.exe still in publish\\, inert (app never loads them), left in place. C: free 9093177344 bytes at verify time."
   }
 }
