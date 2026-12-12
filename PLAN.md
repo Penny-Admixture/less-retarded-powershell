@@ -19,8 +19,16 @@ not retarded.
 
 ## Spec (her stated requirement is the spec)
 
-- Shell is PowerShell (Windows PowerShell 5.1 by default; use pwsh if
-  installed as a setting, not a requirement).
+- Shell is PowerShell 7 (pwsh.exe) by default (Penny, Dec 12, 2026
+  ~08:23 EST — "Yes, switch the terminal to pwsh 7"). The app falls
+  back to Windows PowerShell 5.1 only when pwsh.exe is not on the
+  machine. Reason: the inbox 5.1 path is broken under ConPTY on her
+  Windows 11 26H2 PC (0xc0000142 at child startup / zero bytes from
+  the child, proven by Microsoft's own EchoCon sample; DLL hunt found
+  no injected DLL, AppInit empty, no IFEO — top hypothesis is a 26H2
+  ConPTY/conhost regression). WezTerm's OpenConsole + pwsh.exe path
+  works on the same PC. U4 settings will later make the shell a
+  user choice; until then pwsh-first is the default, not a setting.
 - TABBED. New tab via Ctrl+T and a + button; close tab via Ctrl+W; switch
   tabs via Ctrl+Tab / Ctrl+Shift+Tab and by clicking. Each tab runs its own
   PowerShell session.
@@ -200,6 +208,39 @@ not retarded.
   screenshot as fix-round evidence.
   DISK: C: is at ~20.7 GB free (her clear landed); F: is at 0 GB free,
   so write nothing to F:.
+- U1 PWSH SWITCH (Penny, Dec 12, 2026 ~08:23 EST — "Yes, switch the
+  terminal to pwsh 7"): default shell under ConPTY becomes pwsh.exe
+  (PowerShell 7); powershell.exe 5.1 stays only as a fallback when
+  pwsh.exe is not found (standard install folder
+  C:\Program Files\PowerShell\7 checked first, then PATH).
+  Diagnosis behind it: ConPtyTest reproduced the no-prompt bug exactly
+  (zero bytes, child alive); Microsoft-sample EchoCon test reproduced
+  it with zero shared code (zero bytes from 5.1 AND cmd, cmd crashed
+  0xC0000005) — environmental, not ConPtySession. DLL hunt (OpenCode,
+  read-only, Dec 12 ~08:15 EST, record
+  test/ConPtyTest/DLL-HUNT-20261212.md): zero suspicious DLLs in any
+  console process, AppInit empty, no IFEO, no faulting module in
+  Event Viewer, no Event 1000s on Dec 12. Working path on her PC is
+  WezTerm OpenConsole + pwsh.exe; failing path is inbox conhost +
+  powershell.exe 5.1. Her PC upgraded 24H2 -> 26H2 (build 26300.9807)
+  between Dec 8-12, inside the failure window.
+  Changes: TerminalControl.ResolveShellCommand() picks pwsh.exe when
+  found, else powershell.exe; MainForm's copy of the constant updated
+  to pwsh.exe; MsConPtyTest gains a `pwsh` mode (marker MARKER_PWSH)
+  so the fix can be proven headlessly without launching the GUI app
+  on her PC (Penny's stop-launch order stands).
+  Verify: headless MsConPtyTest pwsh run on her PC via the road,
+  detached, output to a file — success is bytes > 0 and MARKER_PWSH
+  coming back, where 5.1 returned zero. Then stage the new app exe
+  on her PC; she runs it herself via run.bat when ready.
+  BUILT Dec 12, 2026 ~08:25 EST: `dotnet build` 0 errors, 0 warnings;
+  `dotnet publish` produced publish/LessRetardedPowershell.exe
+  (201,338 B — same size as the fix-round build by coincidence; the
+  embedded DLL is new, verified by UTF-16 strings: pwsh.exe command
+  line + fallback powershell.exe line present). MsConPtyTest published
+  at 164,302 B with MARKER_PWSH present. Ship + headless test
+  PENDING: road down (3x 502 TUNNEL-DOWN) at last check ~08:24 EST;
+  retry with backoff, verify state before reissuing.
 - U2 (next): full taskbar treatment (AppUserModelID at process start,
   unique icon, window identity, Start Menu shortcut) + app icon file.
 - U3: Find (Ctrl+F) in the current tab's scrollback.

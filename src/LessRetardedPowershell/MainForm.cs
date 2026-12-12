@@ -80,7 +80,7 @@ internal static class GhostMenus
 /// </summary>
 public sealed class MainForm : Form
 {
-    private const string ShellCommand = "powershell.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+    private const string ShellCommand = "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
 
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;

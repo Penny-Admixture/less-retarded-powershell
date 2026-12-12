@@ -78,7 +78,46 @@ public sealed class TerminalControl : Control
         Color.FromArgb(255, 255, 255), // 15 white
     };
 
-    private const string ShellCommand = "powershell.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+    // Shell selection: PowerShell 7 (pwsh.exe) is the default. The inbox
+    // PowerShell 5.1 path is broken under ConPTY on Windows 11 26H2
+    // (0xc0000142 at child startup / zero bytes from the child), while
+    // pwsh.exe under ConPTY works (WezTerm proves the path). Fall back
+    // to 5.1 only when pwsh.exe is not on the machine.
+    private static readonly string ShellCommand = ResolveShellCommand();
+
+    private static string ResolveShellCommand()
+    {
+        const string args = " -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+        if (FindOnPath("pwsh.exe") != null)
+            return "pwsh.exe" + args;
+        return "powershell.exe" + args;
+    }
+
+    private static string? FindOnPath(string fileName)
+    {
+        // Standard PowerShell 7 install folder first, then PATH.
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string standard = Path.Combine(programFiles, "PowerShell", "7", fileName);
+        if (File.Exists(standard))
+            return standard;
+        string? path = Environment.GetEnvironmentVariable("PATH");
+        if (path == null)
+            return null;
+        foreach (string dir in path.Split(';'))
+        {
+            try
+            {
+                string candidate = Path.Combine(dir.Trim(), fileName);
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+            catch
+            {
+                // A bad PATH entry must not kill the terminal.
+            }
+        }
+        return null;
+    }
     private const int ScrollbarWidth = 12;
 
     private readonly ConPtySession _session = new ConPtySession();
