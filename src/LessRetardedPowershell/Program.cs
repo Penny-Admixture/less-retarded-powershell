@@ -13,7 +13,7 @@ internal static class Program
     private const uint SemNoGpfaultErrorBox = 0x8000;
 
     [STAThread]
-    static void Main()
+    static int Main(string[] args)
     {
         // Suppress Windows fault dialogs for this process and for the
         // ConPTY children it spawns (the error mode is inherited):
@@ -34,7 +34,20 @@ internal static class Program
         // window without an identity. Logs to identity.log.
         TaskbarIdentity.SetProcessAppUserModelId();
 
+        // Start-with-Windows CLI (U9): handled BEFORE any UI, so
+        // staging can install/remove autostart without ever showing
+        // a window. Exit 0 on success, 1 on failure; the result is
+        // in identity.log.
+        foreach (string arg in args)
+        {
+            if (arg == "--install-startup")
+                return TaskbarIdentity.EnsureStartupShortcut() ? 0 : 1;
+            if (arg == "--remove-startup")
+                return TaskbarIdentity.RemoveStartupShortcut() ? 0 : 1;
+        }
+
         ApplicationConfiguration.Initialize();
         Application.Run(new MainForm());
+        return 0;
     }
 }

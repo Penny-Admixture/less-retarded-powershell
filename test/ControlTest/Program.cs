@@ -71,6 +71,7 @@ internal static class Program
     // U8-2: temp Start Menu folder so the identity code never
     // touches the real Start Menu during a harness run.
     private static string _startMenuTestDir = string.Empty;
+    private static string _startupTestDir = string.Empty;
     private static int _echoCount;
     private static bool _probeSent;
 
@@ -134,18 +135,22 @@ internal static class Program
         _restoreDirA = Path.Combine(Path.GetTempPath(), "lrps-restore-a-" + tag);
         _restoreDirB = Path.Combine(Path.GetTempPath(), "lrps-restore-b-" + tag);
         _startMenuTestDir = Path.Combine(Path.GetTempPath(), "lrps-startmenu-" + tag);
+        _startupTestDir = Path.Combine(Path.GetTempPath(), "lrps-startup-" + tag);
         Directory.CreateDirectory(_appTestDir);
         Directory.CreateDirectory(_completionDir);
         Directory.CreateDirectory(_restoreDirA);
         Directory.CreateDirectory(_restoreDirB);
         Directory.CreateDirectory(_startMenuTestDir);
+        Directory.CreateDirectory(_startupTestDir);
         Environment.SetEnvironmentVariable("LOCALAPPDATA", _appTestDir);
         AppPaths.AppDirOverride = _appTestDir;
         TaskbarIdentity.StartMenuFolderOverride = _startMenuTestDir;
+        TaskbarIdentity.StartupFolderOverride = _startupTestDir;
         Log("app test dir: " + _appTestDir);
         Log("completion dir: " + _completionDir);
         Log("restore dirs: " + _restoreDirA + " , " + _restoreDirB);
         Log("start menu test dir: " + _startMenuTestDir);
+        Log("startup test dir: " + _startupTestDir);
         // Mirror the real app's Program.Main: set the process
         // AppUserModelID before any window exists. It must run after
         // AppDirOverride is set so the log line lands in the temp dir.
@@ -836,6 +841,50 @@ internal static class Program
                         "identity: identity.log records the embedded .ico resource (15820 bytes)");
                     try { identityForm.Dispose(); } catch { }
                     Log("identity MainForm disposed");
+
+                    // ---- Phase G: start with Windows (U9-2) ----
+                    // Temp-folder override, so the real Startup
+                    // folder is never touched. Create, exists-check,
+                    // delete, toggle round-trip.
+                    Log("startup: override dir = " + _startupTestDir);
+                    Check(!TaskbarIdentity.StartupShortcutExists(),
+                        "startup: no Startup shortcut exists initially (temp override)");
+                    bool created = TaskbarIdentity.EnsureStartupShortcut();
+                    Check(created,
+                        "startup: EnsureStartupShortcut creates the Startup shortcut");
+                    Check(TaskbarIdentity.StartupShortcutExists(),
+                        "startup: Startup shortcut exists after create (target + AppId verified)");
+                    string startupLnk = TaskbarIdentity.StartupShortcutPath();
+                    Check(File.Exists(startupLnk),
+                        "startup: Startup .lnk exists in the temp override dir");
+                    string? startupTarget = TaskbarIdentity.ReadShortcutTarget(startupLnk);
+                    string expectedExe = TaskbarIdentity.ExePath();
+                    Log("startup: .lnk target = " + (startupTarget ?? "<null>") + " expected exe = " + expectedExe);
+                    Check(string.Equals(startupTarget, expectedExe,
+                            StringComparison.OrdinalIgnoreCase),
+                        "startup: Startup .lnk target is this exe");
+                    Check(TaskbarIdentity.ShortcutHasAppId(startupLnk),
+                        "startup: Startup .lnk carries the AppUserModelID (UTF-16 bytes present)");
+                    bool removed = TaskbarIdentity.RemoveStartupShortcut();
+                    Check(removed,
+                        "startup: RemoveStartupShortcut deletes the Startup shortcut");
+                    Check(!TaskbarIdentity.StartupShortcutExists(),
+                        "startup: no Startup shortcut exists after remove");
+                    Check(!File.Exists(startupLnk),
+                        "startup: Startup .lnk file is gone after remove");
+                    bool removedAgain = TaskbarIdentity.RemoveStartupShortcut();
+                    Check(removedAgain,
+                        "startup: RemoveStartupShortcut is idempotent (already absent)");
+                    bool createdAgain = TaskbarIdentity.EnsureStartupShortcut();
+                    Check(createdAgain,
+                        "startup: EnsureStartupShortcut re-creates after remove (toggle round-trip)");
+                    Check(TaskbarIdentity.StartupShortcutExists(),
+                        "startup: Startup shortcut exists after re-create");
+                    string identityLog2 = string.Empty;
+                    try { identityLog2 = File.ReadAllText(Path.Combine(_appTestDir, "identity.log")); } catch { }
+                    Check(identityLog2.Contains("startup-shortcut:"),
+                        "startup: identity.log records a Startup shortcut step");
+
                     _step = 40;
                     _deadline = DateTime.UtcNow.AddSeconds(15);
                 }

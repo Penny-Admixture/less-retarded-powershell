@@ -500,6 +500,31 @@ public sealed class MainForm : Form
         saveLog.Click += (s, e) => SaveLogAsFor(_tabMenuTarget);
         menu.Items.Add(saveLog);
 
+        menu.Items.Add(new ToolStripSeparator());
+
+        // Start with Windows (U9): checkable toggle. Checked =
+        // the Startup shortcut exists. The app never re-creates
+        // the shortcut on startup, so unchecking (deleting it)
+        // turns autostart off for good.
+        var startWithWindows = new ToolStripMenuItem("Start with Windows");
+        startWithWindows.ForeColor = Color.White;
+        startWithWindows.CheckOnClick = true;
+        startWithWindows.Checked = TaskbarIdentity.StartupShortcutExists();
+        startWithWindows.Click += (s, e) =>
+        {
+            bool want = startWithWindows.Checked;
+            bool ok = want
+                ? TaskbarIdentity.EnsureStartupShortcut()
+                : TaskbarIdentity.RemoveStartupShortcut();
+            if (!ok)
+            {
+                // Revert the check mark: the operation failed, so
+                // the state did not change.
+                startWithWindows.Checked = !want;
+            }
+        };
+        menu.Items.Add(startWithWindows);
+
         menu.Show(_tabs, location);
     }
 

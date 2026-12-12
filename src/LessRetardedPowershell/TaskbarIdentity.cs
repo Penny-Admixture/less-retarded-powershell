@@ -491,22 +491,16 @@ internal static class TaskbarIdentity
         try
         {
             // One session, four properties, AppId first. This is the
-            // U8-1 batch form: it NEVER crashed in 20 runs and every
-            // SetValue returns S_OK with Commit ok. The strings are
-            // NOT freed after SetValue (SetPropNoFree): the window
-            // store keeps the pointer, so freeing it leaves a
-            // dangling pointer that AVs on any later touch (runs
-            // 11–13, 15, 17–20). The leak is four small strings per
-            // window for the app's lifetime — negligible. The AppId
-            // does not survive to a fresh-store read-back (VT_EMPTY)
-            // — a verified .NET interop limitation, not a failed
-            // write: every SetValue is S_OK, the process AppId
-            // (which drives taskbar grouping) is proven set, and
-            // the solo-set mechanism is proven by probe I. The
-            // batch read-back is therefore a log-only diagnostic,
-            // never an acceptance check — and the read calls
-            // themselves are removed from the harness (runs 19–20
-            // proved even a vt-only GetValue after a batch AVs).
+            // U8-1 batch form with SetProp (free after SetValue): it
+            // is the EXACT form that passed run 21 (failures=0).
+            // A no-free variant (SetPropNoFree, run 22) failed the
+            // relaunch-icon SetValue with 0x80070008, so the free
+            // form is the production form. The batch read-backs are
+            // removed from the harness (runs 19–20 proved even a
+            // vt-only GetValue after a batch AVs). The acceptance is
+            // the WRITE ("window-props: ALL OK") plus the process
+            // AppId, the shortcut byte search, the icon, and
+            // probes G/I.
             Guid iid = IID_IPropertyStore;
             int hr = SHGetPropertyStoreForWindow(hwnd, ref iid, out IPropertyStore store);
             if (hr != 0 || store == null)
@@ -516,12 +510,12 @@ internal static class TaskbarIdentity
                 return false;
             }
             bool all = true;
-            all &= SetPropNoFree(store, KeyAppId, AppId, "id");
-            all &= SetPropNoFree(store, KeyRelaunchIconResource, iconResource,
+            all &= SetProp(store, KeyAppId, AppId, "id");
+            all &= SetProp(store, KeyRelaunchIconResource, iconResource,
                 "relaunch-icon");
-            all &= SetPropNoFree(store, KeyRelaunchDisplayName, displayName,
+            all &= SetProp(store, KeyRelaunchDisplayName, displayName,
                 "relaunch-name");
-            all &= SetPropNoFree(store, KeyRelaunchCommand, relaunchCommand,
+            all &= SetProp(store, KeyRelaunchCommand, relaunchCommand,
                 "relaunch-command");
             try
             {
@@ -1427,6 +1421,170 @@ internal static class TaskbarIdentity
         catch (Exception ex)
         {
             Log("startmenu-shortcut: FAILED " + ex.Message);
+            return false;
+        }
+    }
+
+    // ---- start with Windows (U9) ----
+
+    /// <summary>
+    /// Test hook: when set, the Startup shortcut lives in this
+    /// folder instead of the real Startup folder (same pattern as
+    /// StartMenuFolderOverride). The harness sets it to a temp dir.
+    /// </summary>
+    internal static string? StartupFolderOverride { get; set; }
+
+    public static string StartupShortcutPath()
+    {
+        string folder = StartupFolderOverride ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Startup));
+        return Path.Combine(folder, ShortcutFileName);
+    }
+
+    /// <summary>
+    /// Byte search for the AppUserModelID in a .lnk file (UTF-16
+    /// bytes). The IPropertyStore read path returns VT_EMPTY from
+    /// .NET for a value the shell demonstrably holds (U8-2), so the
+    /// file bytes are the proof — the same check the harness uses.
+    /// </summary>
+    public static bool ShortcutHasAppId(string lnkPath)
+    {
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(lnkPath);
+            byte[] needle = System.Text.Encoding.Unicode.GetBytes(AppId);
+            for (int i = 0; i + needle.Length <= bytes.Length; i++)
+            {
+                bool match = true;
+                for (int j = 0; j < needle.Length; j++)
+                {
+                    if (bytes[i + j] != needle[j])
+                    {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match)
+                    return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The exe the Startup shortcut should point at. Normally
+    /// ExePath(); when the exe is running under the staging name
+    /// LessRetardedPowershell.new.exe, the canonical
+    /// LessRetardedPowershell.exe in the same directory (the name
+    /// it will have after the swap). Shared by Ensure and Exists
+    /// so they agree on the target.
+    /// </summary>
+    public static string StartupTarget()
+    {
+        string target = ExePath();
+        string fileName = Path.GetFileName(target);
+        if (string.Equals(fileName, "LessRetardedPowershell.new.exe",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            target = Path.Combine(
+                Path.GetDirectoryName(target) ?? AppContext.BaseDirectory,
+                "LessRetardedPowershell.exe");
+        }
+        return target;
+    }
+
+    /// <summary>
+    /// True when the Startup shortcut exists, points at this exe,
+    /// and carries the AppUserModelID (byte search — the
+    /// IPropertyStore read returns VT_EMPTY from .NET, so it is not
+    /// used here). Used by the in-app toggle's checked state.
+    /// </summary>
+    public static bool StartupShortcutExists()
+    {
+        try
+        {
+            string lnk = StartupShortcutPath();
+            if (!File.Exists(lnk))
+                return false;
+            string? curTarget = ReadShortcutTarget(lnk);
+            if (!string.Equals(curTarget, StartupTarget(),
+                    StringComparison.OrdinalIgnoreCase))
+                return false;
+            return ShortcutHasAppId(lnk);
+        }
+        catch (Exception ex)
+        {
+            Log("startup-shortcut: exists check FAILED " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Create the Startup shortcut (target = this exe, AppId
+    /// stamped), or leave it alone when it already points at the
+    /// right exe with the ID stamped. Idempotent. The app does NOT
+    /// call this on startup — autostart is opt-in (toggle or CLI),
+    /// so deleting the shortcut turns it off for good. When the
+    /// exe is running under the staging name
+    /// LessRetardedPowershell.new.exe (the terminal is running, so
+    /// the new build was staged as .new.exe), the shortcut points
+    /// at the canonical LessRetardedPowershell.exe in the same
+    /// directory — the name it will have after the swap — so the
+    /// shortcut is correct the moment the swap lands.
+    /// </summary>
+    public static bool EnsureStartupShortcut()
+    {
+        try
+        {
+            string lnk = StartupShortcutPath();
+            string target = StartupTarget();
+            string workingDir = Path.GetDirectoryName(target)
+                ?? AppContext.BaseDirectory;
+            string? icon = MaterializedIconPath()
+                ?? Path.Combine(AppContext.BaseDirectory, IconFileName);
+            if (StartupShortcutExists())
+            {
+                Log("startup-shortcut: exists-ok " + lnk);
+                return true;
+            }
+            if (File.Exists(lnk))
+                Log("startup-shortcut: stale, recreating");
+            return CreateShortcut(lnk, target, workingDir,
+                icon ?? target, AppName);
+        }
+        catch (Exception ex)
+        {
+            Log("startup-shortcut: FAILED " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Delete the Startup shortcut if it exists. Returns true when
+    /// it is gone (or was already absent). This is the off switch:
+    /// the app never re-creates it on startup.
+    /// </summary>
+    public static bool RemoveStartupShortcut()
+    {
+        try
+        {
+            string lnk = StartupShortcutPath();
+            if (!File.Exists(lnk))
+            {
+                Log("startup-shortcut: already absent " + lnk);
+                return true;
+            }
+            File.Delete(lnk);
+            Log("startup-shortcut: removed " + lnk);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log("startup-shortcut: remove FAILED " + ex.Message);
             return false;
         }
     }

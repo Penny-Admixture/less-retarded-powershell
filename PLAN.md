@@ -870,3 +870,53 @@ not retarded.
   .lnk exists in the Startup folder, points at the right exe, and
   carries the AppUserModelID; report the shortcut path and the
   removal steps).
+  U9-1 DONE Dec 12, 2026 ~18:30 EST: TaskbarIdentity gains
+  StartupFolderOverride (harness temp dir), StartupShortcutPath,
+  ShortcutHasAppId (UTF-16 byte search — the IPropertyStore read
+  returns VT_EMPTY from .NET), StartupShortcutExists (target +
+  AppId), EnsureStartupShortcut (target = StartupTarget, idempotent),
+  RemoveStartupShortcut, and StartupTarget (maps the staging name
+  LessRetardedPowershell.new.exe to the canonical
+  LessRetardedPowershell.exe so a shortcut installed from the
+  .new.exe points at the right exe after the swap). Program.Main
+  handles --install-startup / --remove-startup before any UI,
+  exit 0/1, result in identity.log. MainForm tab menu gains a
+  checkable "Start with Windows" item after Save Log As, behind a
+  separator; checked = the Startup shortcut exists; clicking
+  creates/deletes it (check mark reverts on failure). The app does
+  NOT re-create the Startup shortcut on startup — deleting it turns
+  autostart off for good. VM build 0 errors.
+  U9-2 DONE Dec 12, 2026 ~18:40 EST: ControlTest Phase G (13
+  startup checks, temp-folder override) — no shortcut initially,
+  Ensure creates, Exists true after create, .lnk exists with
+  target = this exe and AppId bytes present, Remove deletes,
+  Exists false after remove, .lnk gone, Remove idempotent,
+  Ensure re-creates (toggle round-trip), Exists true after
+  re-create, identity.log records a Startup shortcut step. PC run
+  PASS, failures=0 (ControlTest.exe sha256
+  3bcb79c6ca28914d7eaab447fd6ef75dd861f885d2fd4eaa4db9ba8c868c0012).
+  One re-run was needed: the first U9-2 run failed the
+  "window-props ALL OK" check because a SetPropNoFree variant
+  failed the relaunch-icon SetValue with 0x80070008 — reverted to
+  the run-21 SetProp form (free after SetValue) and it passed.
+  The no-free idea is dead; do not re-try it.
+  U9-3 DONE Dec 12, 2026 ~18:44 EST: her terminal was running
+  (PID 19648, the U8 build), so the U9 exe was staged as
+  LessRetardedPowershell.new.exe (292,986 B, sha256
+  11bfbdf1db0fd9399333f89057ccb006f93dfb30b363e74636c24d381d706b1e,
+  hash-verified on the PC). Ran
+  LessRetardedPowershell.new.exe --install-startup — exit 0, no
+  UI. Verified the real Startup shortcut:
+  C:\Users\llm_development\AppData\Roaming\Microsoft\Windows\
+  Start Menu\Programs\Startup\Less Retarded Powershell.lnk
+  (2,491 bytes), target =
+  C:\Users\llm_development\less-retarded-powershell\publish\
+  LessRetardedPowershell.exe (canonical, not .new.exe), and the
+  AppUserModelID bytes are present in the file. SWAP STEP for
+  Penny: close the terminal, then LessRetardedPowershell.new.exe
+  is moved over LessRetardedPowershell.exe (same as the U7 swap);
+  after that the app starts with Windows on next login. To turn
+  autostart off: delete the Startup shortcut above, or uncheck
+  "Start with Windows" in the tab right-click menu, or run
+  LessRetardedPowershell.exe --remove-startup. The app never
+  re-creates the shortcut on startup.
