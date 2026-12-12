@@ -27,8 +27,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T09:45:52-05:00",
-  "local_commit": "8944afd",
+  "last_updated": "2026-12-12T09:46:16-05:00",
+  "local_commit": "ee79cd0",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -42,7 +42,7 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "8801d649198fce530f1d189d07f224c7179efd42",
+  "remote_push_sha": "8b3153902704d0355432d481a158e77ba79667cc",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U1-wezterm-exact COMPLETE Dec 12 ~09:46 EST, verdict DISPROVEN: WezTerm-exact 1.22.x host fails identically to inbox conhost and bundled 1.25.x (two headless runs, zero bytes, pwsh 0xC0000005). Host and host age both ruled out. Next splits need Penny word: O1/O2/O4/O5/O6/pipe-fallback.",
@@ -122,8 +122,8 @@
     {
       "id": "U1-wezterm-exact-test",
       "name": "headless WezTerm-exact ConPTY test on PC (2 runs, MsConPtyTest bundled, pwsh child)",
-      "status": "done_fix_disproven",
-      "verified": "Run 1 ~09:44 EST + run 2 ~09:45 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok, pwsh child started, zero bytes after 5s and after MARKER_BUNDLED write, child crashed 0xC0000005 both runs. Record test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md. Fix DISPROVEN, not verified."
+      "status": "done_fix_disproven_pushed",
+      "verified": "Run 1 ~09:44 EST + run 2 ~09:45 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok, pwsh child started, zero bytes after 5s and after MARKER_BUNDLED write, child crashed 0xC0000005 both runs. Record test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md. Fix DISPROVEN, not verified. Local ee79cd0, remote 8b315390."
     }
   ],
   "pwsh_switch": {
