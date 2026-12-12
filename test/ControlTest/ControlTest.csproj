@@ -16,5 +16,14 @@
     <Compile Include="..\..\src\LessRetardedPowershell\PipeSession.cs" Link="PipeSession.cs" />
     <Compile Include="..\..\src\LessRetardedPowershell\MainForm.cs" Link="MainForm.cs" />
     <Compile Include="..\..\src\LessRetardedPowershell\AppState.cs" Link="AppState.cs" />
+    <Compile Include="..\..\src\LessRetardedPowershell\TaskbarIdentity.cs" Link="TaskbarIdentity.cs" />
+  </ItemGroup>
+
+  <!-- Taskbar icon (U8-2): embed the same .ico the app embeds, so the
+       harness proves the real embedded-resource path, not the code-drawn
+       fallback. Condition keeps the build green when the .ico has not
+       been decoded yet. -->
+  <ItemGroup Condition="Exists('..\..\src\LessRetardedPowershell\assets\LessRetardedPowershell.ico')">
+    <EmbeddedResource Include="..\..\src\LessRetardedPowershell\assets\LessRetardedPowershell.ico" Link="LessRetardedPowershell.ico" />
   </ItemGroup>
 </Project>

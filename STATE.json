@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U8-1 pushed 9fbba53b; U8-2 build + verify (ControlTest identity checks + PC run) in progress",
+  "current_unit": "U8-2 done (run 21 PASS, failures=0); U8-3 stage exe + .ico next, then U9 autostart",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -26,7 +26,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12 ~16:11 EST",
+  "last_updated": "2026-12-12 ~18:12 EST",
   "local_commit": "b5b5038",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -257,6 +257,14 @@
       "verified": "VM dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 279162 B sha256 9b60ea4271daf033873a44f2938ba78c6d50b2ca4aa936f8e75d2030cadd41f4; 256 px PNG from the .ico embedded verbatim in the exe. Icon .ico 15820 B, 7 sizes (16/24/32/48/64/128/256), sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d; .b64 21374 chars, round-trips byte-identical, generator re-run reproduces the same sha256. Icon files live in src/LessRetardedPowershell/assets/ (csproj + build-publish.bat resolve the .ico relative to the project dir). Property-store + shortcut code paths unproven on Windows until U8-2 (ControlTest identity checks + PC run); not yet staged on the PC (U8-3). Remote push BLOCKED Dec 12 ~16:01 EST on an execution-risk flag (sync-record read); Penny tapped YES Dec 12 ~16:08 EST ('Yes - go ahead and push it') and the push landed Dec 12 ~16:10 EST, remote HEAD 9fbba53b verified live via list_commits.",
       "commit": "7362124",
       "push": "9fbba53bfabfcb106e7fbd17d63c4aa0a72c004c"
+    },
+    {
+      "id": "U8-2",
+      "name": "ControlTest identity checks + PC run (21 runs; batch uses SetPropNoFree, OnShown split, batch read-backs removed)",
+      "status": "done",
+      "verified": "Run 21 PASS, failures=0 (all 15 identity checks + all U7 checks, no crash). ControlTest.exe 280120 B sha256 72c7f21049484d6b2a492317cff9112d2305f4f234233650704d598a78847e5d, hash-verified on the PC. Record test/ControlTest/PC-RUN-U8-20261212.md (runs 1-21). Per-window AppId read-back from .NET is a verified interop limitation (VT_EMPTY for accepted writes; GetValue pointer AVs on any touch, runs 11-13, 15, 17-20); acceptance is the WRITE (window-props ALL OK) plus process AppId, shortcut byte search, icon, probes G/I. Production form is the U8-1 batch (one session, AppId first, SetPropNoFree, Commit); icon in OnHandleCreated, properties in OnShown (once).",
+      "commit": "TBD",
+      "push": "TBD"
     }
   ],
   "pwsh_switch": {

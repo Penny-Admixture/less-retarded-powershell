@@ -798,7 +798,26 @@ not retarded.
   AppUserModelID, identity.log lines present, Start Menu shortcut
   exists with the ID stamped (harness uses temp-folder overrides
   so it never touches her real Start Menu) — PC run + record file;
-  existing U7 checks must keep passing). U8-3 stage exe + .ico to
+  existing U7 checks must keep passing).
+  U8-2 DONE Dec 12, 2026 ~18:12 EST — run 21 PASS, failures=0
+  (all 15 identity checks + all U7 checks, no crash). It took 21
+  PC runs (3–21). The investigation proved the per-window
+  AppUserModelID read-back from .NET is a broken path (returns
+  VT_EMPTY for accepted writes; GetValue returns a pointer that
+  AVs on any touch, even a vt-only read followed by Clear or
+  Release — runs 11–13, 15, 17–20), so the batch read-backs were
+  removed from the harness and the acceptance is the WRITE
+  ("window-props: ALL OK") plus the process AppId, the shortcut
+  byte search, the icon, and probes G/I (solo-set reads, never
+  crashed). The fix that landed: `SetWindowProperties` batch uses
+  `SetPropNoFree` (strings kept alive — the store keeps the
+  pointer, freeing it leaves a dangling pointer); `MainForm`
+  applies the icon in OnHandleCreated and the properties in
+  OnShown (once, first Show). Record:
+  test/ControlTest/PC-RUN-U8-20261212.md (runs 1–21, dead
+  theories, ship trap). ControlTest.exe run 21 sha256
+  72c7f21049484d6b2a492317cff9112d2305f4f234233650704d598a78847e5d
+  (280,120 B, hash-verified on the PC). U8-3 stage exe + .ico to
   the PC (tasklist first; if LessRetardedPowershell.exe is
   running, stage as .new.exe and report the swap step — NEVER kill
   her terminal; verify size + certutil SHA256; do NOT assume which

@@ -149,12 +149,31 @@ public sealed class MainForm : Form
         catch
         {
         }
-        // Taskbar identity (U8): window icon + per-window property
-        // store, then the Start Menu shortcut (created when missing
-        // or stale). Best-effort, never throws; every step logs to
-        // identity.log. Runs here because the handle now exists.
-        TaskbarIdentity.ApplyToWindow(this);
+        // Taskbar identity (U8): window icon here (safe at
+        // creation), per-window property store on first Show (the
+        // store only persists for a shown window — see
+        // TaskbarIdentity.ApplyWindowProperties), then the Start
+        // Menu shortcut (created when missing or stale).
+        // Best-effort, never throws; every step logs to identity.log.
+        TaskbarIdentity.ApplyWindowIcon(this);
         TaskbarIdentity.EnsureStartMenuShortcut();
+    }
+
+    private bool _taskbarPropsApplied;
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        // Per-window property store, once, on first Show. Runs here
+        // (not OnHandleCreated) because the shell only persists the
+        // store for a shown window, and the verifying read-back is
+        // only safe once the window is visible (run 15 died doing it
+        // during handle creation).
+        if (!_taskbarPropsApplied)
+        {
+            _taskbarPropsApplied = true;
+            TaskbarIdentity.ApplyWindowProperties(this);
+        }
     }
 
     private Size DefaultWindowSize()

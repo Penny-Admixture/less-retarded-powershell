@@ -9,10 +9,12 @@ using System.Text;
 using System.Windows.Forms;
 using LessRetardedPowershell;
 
-// Headless verification of the REAL TerminalControl (Unit 3b) and the
-// U7 features (Unit 7-6): Ctrl+A whole-session copy, history across
-// a restart, session restore + rename, tab completion cycling, and
-// the rainbow prompt color sequence.
+// Headless verification of the REAL TerminalControl (Unit 3b), the
+// U7 features (Unit 7-6), and the U8 taskbar identity (Unit 8-2):
+// Ctrl+A whole-session copy, history across a restart, session
+// restore + rename, tab completion cycling, the rainbow prompt color
+// sequence, and the identity chain (process AppUserModelID, window
+// icon, per-window property store, Start Menu shortcut, identity.log).
 //
 // Runs the real controls on hidden forms (never shown, never
 // foregrounded) with a message loop, drives them through their real
@@ -66,6 +68,9 @@ internal static class Program
     private static string _completionDir = string.Empty;
     private static string _restoreDirA = string.Empty;
     private static string _restoreDirB = string.Empty;
+    // U8-2: temp Start Menu folder so the identity code never
+    // touches the real Start Menu during a harness run.
+    private static string _startMenuTestDir = string.Empty;
     private static int _echoCount;
     private static bool _probeSent;
 
@@ -128,15 +133,24 @@ internal static class Program
         _completionDir = Path.Combine(Path.GetTempPath(), "lrps-completion-" + tag);
         _restoreDirA = Path.Combine(Path.GetTempPath(), "lrps-restore-a-" + tag);
         _restoreDirB = Path.Combine(Path.GetTempPath(), "lrps-restore-b-" + tag);
+        _startMenuTestDir = Path.Combine(Path.GetTempPath(), "lrps-startmenu-" + tag);
         Directory.CreateDirectory(_appTestDir);
         Directory.CreateDirectory(_completionDir);
         Directory.CreateDirectory(_restoreDirA);
         Directory.CreateDirectory(_restoreDirB);
+        Directory.CreateDirectory(_startMenuTestDir);
         Environment.SetEnvironmentVariable("LOCALAPPDATA", _appTestDir);
         AppPaths.AppDirOverride = _appTestDir;
+        TaskbarIdentity.StartMenuFolderOverride = _startMenuTestDir;
         Log("app test dir: " + _appTestDir);
         Log("completion dir: " + _completionDir);
         Log("restore dirs: " + _restoreDirA + " , " + _restoreDirB);
+        Log("start menu test dir: " + _startMenuTestDir);
+        // Mirror the real app's Program.Main: set the process
+        // AppUserModelID before any window exists. It must run after
+        // AppDirOverride is set so the log line lands in the temp dir.
+        bool appIdSet = TaskbarIdentity.SetProcessAppUserModelId();
+        Log("process AppUserModelID set=" + appIdSet);
         Check(AppPaths.AppDir == _appTestDir,
             "AppPaths.AppDir points at the fresh temp dir (real session/history/logs untouched)");
 
@@ -633,12 +647,197 @@ internal static class Program
                     // Advance before disposing, same swap-race reason
                     // as phase A: disposing can pump the loop, and a
                     // re-entrant tick must not re-run this step.
-                    _step = 40;
+                    // Next is phase F (identity), then phase E (rainbow).
+                    _step = 60;
                     _deadline = DateTime.UtcNow.AddSeconds(15);
                     MainForm? doomed = _mainForm;
                     _mainForm = null;
                     try { doomed?.Dispose(); } catch { }
                     Log("MainForm disposed");
+                }
+                break;
+
+            // ---- Phase F: taskbar identity (U8-2) ----
+            case 60:
+                {
+                    Log("phase F: identity checks on a fresh hidden MainForm");
+                    // PROBE C (memory store): isolate the
+                    // IPropertyStore marshaling from any shell,
+                    // window, or file. If this round-trips, the
+                    // marshaling is fine and the read failures are
+                    // store-specific; if it returns VT_EMPTY too,
+                    // GetValue itself is broken.
+                    bool memOk = TaskbarIdentity.ProbeMemoryStore();
+                    Log("probe C: memory-store round-trip = " + memOk);
+                    Check(memOk,
+                        "identity: in-memory property store round-trips the AppUserModelID (marshaling works)");
+                    MainForm identityForm = new MainForm();
+                    IntPtr identityHandle = identityForm.Handle;
+                    Log("identity MainForm handle=" + identityHandle);
+                    Check(identityForm.Icon != null,
+                        "identity: MainForm.Icon is non-null (window icon set)");
+                    // PROBE A (timing): re-apply SetWindowProperties
+                    // on the unshown handle. Log-only: an unshown
+                    // window cannot persist the property store (the
+                    // verifying read-back is skipped while the window
+                    // is not visible, and a fresh-store GetValue
+                    // returns VT_EMPTY there in every run). The real
+                    // verification is probe E, after Show, where
+                    // OnShown applies the properties with the
+                    // read-back flush. The app always shows its
+                    // window, so the shown path is the real one.
+                    Log("probe A: re-applying SetWindowProperties post-creation (unshown; log-only)");
+                    string? probeIcon = TaskbarIdentity.MaterializedIconPath()
+                        ?? Path.Combine(AppContext.BaseDirectory, "LessRetardedPowershell.ico");
+                    TaskbarIdentity.SetWindowProperties(identityHandle,
+                        probeIcon + ",0",
+                        TaskbarIdentity.AppName,
+                        TaskbarIdentity.ResolveRelaunchCommand());
+                    // No read-back here: runs 19–20 proved even a
+                    // vt-only GetValue after a batch AVs, so the
+                    // batch read is removed from the harness
+                    // entirely. The acceptance is the WRITE
+                    // ("window-props: ALL OK" in identity.log,
+                    // already a Check below).
+                    Log("identity: window AppUserModelID re-applied post-creation (unshown; log-only, no read-back — the batch read path AVs)");                    string lnk = TaskbarIdentity.StartMenuShortcutPath();
+                    Log("identity: Start Menu shortcut path = " + lnk);
+                    Check(File.Exists(lnk),
+                        "identity: Start Menu shortcut exists (temp-folder override, real Start Menu untouched)");
+                    // PROBE D (parsing-name read): log-only. The
+                    // shell reads the AppId from this file (proven
+                    // via Shell.Application), but IPropertyStore
+                    // GetValue returns VT_EMPTY on every access path
+                    // from .NET (QI, ParsingName, ShellItem) — a
+                    // read-path limitation, not an app bug. The
+                    // shortcut is verified by the byte search below.
+                    string? shortcutIdPn = TaskbarIdentity.ReadShortcutAppIdViaParsingName(lnk);
+                    Log("probe D: shortcut AppUserModelID via ParsingName = " + (shortcutIdPn ?? "<null>") + " (log-only; read path proven broken, file verified by byte search)");
+                    // No read-back here: runs 19–20 proved even a
+                    // vt-only GetValue after a batch AVs. The
+                    // acceptance is the WRITE (identity.log
+                    // "window-props: ALL OK", already a Check below)
+                    // plus the process AppId, the shortcut byte
+                    // search, the icon, and probes G/I. The OnShown
+                    // application runs during Show().
+                    Log("probe E: showing the form minimized at 0 opacity (invisible) to test the shown-window theory");
+                    IntPtr handleBeforeShow = identityHandle;
+                    identityForm.Opacity = 0;
+                    identityForm.ShowInTaskbar = false;
+                    identityForm.WindowState = FormWindowState.Minimized;
+                    identityForm.Show();
+                    identityHandle = identityForm.Handle;
+                    Log("probe E: handle before Show=" + handleBeforeShow
+                        + " live handle after Show=" + identityHandle
+                        + " recreated=" + (handleBeforeShow != identityHandle));
+                    Log("probe E: form shown; OnShown applied the window properties (log-only, no read-back — the batch read path AVs)");
+                    // PROBE G (generic property): set System.Title
+                    // on the same live shown handle and read it back.
+                    // If Title round-trips, the store works and the
+                    // AppUserModel keys are special; if Title also
+                    // vanishes, the window store is a black hole.
+                    Log("probe G: setting System.Title on the live shown handle");
+                    TaskbarIdentity.ProbeWindowTitleProperty(identityHandle);
+                    // PROBE I (same-store AppId): set the AppId and
+                    // read it back on the SAME store object, then on
+                    // a fresh store after Commit. Distinguishes
+                    // "accepted but not persisted" from "discarded".
+                    Log("probe I: same-store AppId round-trip on the live shown handle");
+                    // PROBE I (solo AppId): the mechanism proof —
+                    // a solo AppId set with a same-store GetValue
+                    // between SetValue and Commit persists to a
+                    // fresh-store read (vt=31). Vt-only; the
+                    // pointer is never dereferenced.
+                    bool appIdSoloPersists = TaskbarIdentity.ProbeWindowAppIdSameStore(identityHandle);
+                    Check(appIdSoloPersists,
+                        "identity: solo AppUserModelID set persists to a fresh-store read (mechanism proof, vt-only)");
+                    // PROBE K (no-free batch) is NOT called here:
+                    // runs 12–13 proved a same-store GetValue after
+                    // a four-property batch returns a pointer
+                    // PtrToStringUni cannot read, and the process
+                    // dies there — so the batch probes are retired.
+                    // The production form is the U8-1 batch
+                    // (SetWindowProperties, all S_OK, ALL OK logged);
+                    // the batch AppId read-back is a log-only
+                    // diagnostic (probes A and E), never a Check.
+                    // PROBE J (full batch) is likewise retired for
+                    // the same reason; the method stays in
+                    // TaskbarIdentity.cs for the record.
+                    // PROBE F (Shell-item read): log-only, same
+                    // reason as probe D — the read path returns
+                    // VT_EMPTY from .NET while the file holds the
+                    // value (Shell.Application proves it).
+                    string? shortcutIdItem = TaskbarIdentity.ReadShortcutAppIdViaShellItem(lnk);
+                    Log("probe F: shortcut AppUserModelID via Shell item = " + (shortcutIdItem ?? "<null>") + " (log-only)");
+                    string? target = TaskbarIdentity.ReadShortcutTarget(lnk);
+                    string expectedTarget = TaskbarIdentity.ResolveRelaunchCommand();
+                    Log("identity: shortcut target = " + (target ?? "<null>") + " expected = " + expectedTarget);
+                    Check(target != null && string.Equals(target, expectedTarget,
+                            StringComparison.OrdinalIgnoreCase),
+                        "identity: shortcut target is the relaunch command");
+                    Check(target != null && target.EndsWith("ControlTest.exe",
+                            StringComparison.OrdinalIgnoreCase),
+                        "identity: shortcut target is this harness exe (no run.bat next to it, so the exe is the relaunch command)");
+                    // Shortcut AppId verification by FILE BYTES
+                    // (probe B): search the .lnk file for the UTF-16
+                    // AppId. This is the proven read path — the
+                    // IPropertyStore GetValue reads all return
+                    // VT_EMPTY from .NET even though the shell reads
+                    // the value from this file (Shell.Application,
+                    // verified on runs 5/7/8). The AppId string
+                    // appears nowhere else in a .lnk (not in target,
+                    // description, or icon path), so its presence in
+                    // the file proves the property store holds it.
+                    bool appIdInFile = false;
+                    try
+                    {
+                        byte[] lnkBytes = File.ReadAllBytes(lnk);
+                        byte[] appIdUtf16 = Encoding.Unicode.GetBytes(TaskbarIdentity.AppId);
+                        for (int i = 0; i + appIdUtf16.Length <= lnkBytes.Length; i++)
+                        {
+                            bool match = true;
+                            for (int j = 0; j < appIdUtf16.Length; j++)
+                            {
+                                if (lnkBytes[i + j] != appIdUtf16[j]) { match = false; break; }
+                            }
+                            if (match) { appIdInFile = true; break; }
+                        }
+                        Log("identity: AppId UTF-16 bytes in .lnk file = " + appIdInFile
+                            + " (file bytes=" + lnkBytes.Length + ")");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("identity: .lnk byte search FAILED " + ex.Message);
+                    }
+                    Check(appIdInFile,
+                        "identity: shortcut file holds the AppUserModelID (UTF-16 bytes present)");
+                    byte[]? iconBytes = TaskbarIdentity.IconResourceBytes();
+                    Check(iconBytes != null && iconBytes.Length == 15820,
+                        "identity: embedded .ico resource present, 15820 bytes (real icon, not the code-drawn fallback)");
+                    string? materialized = TaskbarIdentity.MaterializedIconPath();
+                    bool materialOk = materialized != null
+                        && File.Exists(materialized)
+                        && new FileInfo(materialized).Length == 15820;
+                    Log("identity: materialized .ico = " + (materialized ?? "<null>"));
+                    Check(materialOk,
+                        "identity: materialized .ico written to the temp app dir, 15820 bytes");
+                    string identityLog = string.Empty;
+                    try { identityLog = File.ReadAllText(Path.Combine(_appTestDir, "identity.log")); } catch { }
+                    Check(identityLog.Contains("process-appid: set " + TaskbarIdentity.AppId),
+                        "identity: identity.log records the process AppUserModelID set");
+                    Check(identityLog.Contains("window-icon:"),
+                        "identity: identity.log records a window-icon step");
+                    Check(identityLog.Contains("window-props:"),
+                        "identity: identity.log records the window property-store step");
+                    Check(identityLog.Contains("window-props: ALL OK"),
+                        "identity: identity.log records window-props ALL OK");
+                    Check(identityLog.Contains("startmenu-shortcut:"),
+                        "identity: identity.log records a Start Menu shortcut step");
+                    Check(identityLog.Contains("icon-resource: 15820 bytes"),
+                        "identity: identity.log records the embedded .ico resource (15820 bytes)");
+                    try { identityForm.Dispose(); } catch { }
+                    Log("identity MainForm disposed");
+                    _step = 40;
+                    _deadline = DateTime.UtcNow.AddSeconds(15);
                 }
                 break;
 
@@ -968,6 +1167,25 @@ internal static class Program
         }
         catch
         {
+        }
+        // PROBE H (late re-read): re-read the shortcut AppId via
+        // all three paths minutes after the last write. If any
+        // returns the AppId now, the earlier nulls were a
+        // property-system cache racing the write, not a broken
+        // read path. Diagnostic only; does not change the verdict.
+        try
+        {
+            string lateLnk = TaskbarIdentity.StartMenuShortcutPath();
+            Log("probe H: late re-read of shortcut AppId (QI) = "
+                + (TaskbarIdentity.ReadShortcutAppId(lateLnk) ?? "<null>"));
+            Log("probe H: late re-read of shortcut AppId (ParsingName) = "
+                + (TaskbarIdentity.ReadShortcutAppIdViaParsingName(lateLnk) ?? "<null>"));
+            Log("probe H: late re-read of shortcut AppId (ShellItem) = "
+                + (TaskbarIdentity.ReadShortcutAppIdViaShellItem(lateLnk) ?? "<null>"));
+        }
+        catch (Exception ex)
+        {
+            Log("probe H: FAILED " + ex.Message);
         }
         Log(_failures == 0
             ? "CONTROL-TEST VERDICT: PASS"
