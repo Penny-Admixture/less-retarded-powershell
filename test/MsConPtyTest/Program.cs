@@ -9,9 +9,18 @@
 //     writes "echo MARKER_PS", reads 3s more.
 //   pwsh: same protocol against pwsh.exe (PowerShell 7), marker MARKER_PWSH.
 //   cmd: same protocol against cmd.exe, marker MARKER_CMD.
-// Prints byte counts + escaped received text to stdout so the road
-// can capture it. ASCII only.
+//   bundled: same protocol against pwsh.exe, but the ConPTY functions
+//     are resolved from the BUNDLED conpty.dll sitting beside this exe
+//     (the WezTerm route) instead of kernel32.dll; marker
+//     MARKER_BUNDLED. If the bundled DLL is missing the test FAILS
+//     loudly (exit 2) instead of silently testing the inbox host.
+// Sets SetErrorMode SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX
+// FIRST, before anything else: a faulting ConPTY child must never
+// pop a GUI error dialog on Penny's desktop (the ~08:35 EST dialogs
+// were the previous test missing this). Prints byte counts + escaped
+// received text to stdout so the road can capture it. ASCII only.
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -22,6 +31,8 @@ internal static class Program
     private const uint ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004;
     private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
     private const uint STILL_ACTIVE = 259;
+    private const uint SEM_FAILCRITICALERRORS = 0x0001;
+    private const uint SEM_NOGPFAULTERRORBOX = 0x8000;
     private static readonly IntPtr PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = (IntPtr)0x00020016;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -111,6 +122,62 @@ internal static class Program
     private static extern void ClosePseudoConsole(IntPtr hPC);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint SetErrorMode(uint uMode);
+
+    // Bundled ConPTY host (WezTerm route): same three entry points,
+    // resolved from conpty.dll beside this exe instead of kernel32.
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int CreatePseudoConsoleDelegate(COORD size, IntPtr hInput, IntPtr hOutput, uint dwFlags, out IntPtr phPC);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int ClosePseudoConsoleDelegate(IntPtr hPC);
+
+    private static CreatePseudoConsoleDelegate? _createBundled;
+    private static ClosePseudoConsoleDelegate? _closeBundled;
+
+    private static bool ResolveBundledConPty()
+    {
+        try
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, "conpty.dll");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("BUNDLED-DLL missing: " + path);
+                return false;
+            }
+            IntPtr lib = NativeLibrary.Load(path);
+            _createBundled = Marshal.GetDelegateForFunctionPointer<CreatePseudoConsoleDelegate>(
+                NativeLibrary.GetExport(lib, "CreatePseudoConsole"));
+            _closeBundled = Marshal.GetDelegateForFunctionPointer<ClosePseudoConsoleDelegate>(
+                NativeLibrary.GetExport(lib, "ClosePseudoConsole"));
+            Console.WriteLine("CONPTY-HOST bundled-conpty.dll");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("BUNDLED-DLL load failed: " + ex.Message);
+            return false;
+        }
+    }
+
+    private static int CreatePseudoConsoleResolved(COORD size, IntPtr hInput, IntPtr hOutput, uint dwFlags, out IntPtr phPC)
+    {
+        if (_createBundled != null)
+            return _createBundled(size, hInput, hOutput, dwFlags, out phPC);
+        return CreatePseudoConsole(size, hInput, hOutput, dwFlags, out phPC);
+    }
+
+    private static void ClosePseudoConsoleResolved(IntPtr hPC)
+    {
+        if (_closeBundled != null)
+        {
+            _closeBundled(hPC);
+            return;
+        }
+        ClosePseudoConsole(hPC);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool InitializeProcThreadAttributeList(IntPtr lpAttributeList, int dwAttributeCount, uint dwFlags, ref IntPtr lpSize);
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -139,10 +206,30 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        // FIRST: suppress Windows fault dialogs for this process and
+        // for the ConPTY children it spawns (error mode is inherited).
+        // A faulting child must never pop a GUI error box on her desktop.
+        try
+        {
+            SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        }
+        catch
+        {
+            // Best-effort; the test must still run.
+        }
+
         string shell = args.Length > 0 ? args[0].ToLowerInvariant() : "powershell";
         string commandLine;
         string marker;
-        if (shell == "cmd")
+        bool bundled = false;
+        if (shell == "bundled")
+        {
+            bundled = true;
+            shell = "bundled-pwsh";
+            commandLine = "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null\"";
+            marker = "echo MARKER_BUNDLED\r\n";
+        }
+        else if (shell == "cmd")
         {
             commandLine = "cmd.exe";
             marker = "echo MARKER_CMD\r\n";
@@ -160,6 +247,19 @@ internal static class Program
         }
 
         Console.WriteLine("MS-CONPTY-TEST start shell=" + shell);
+
+        // Bundled mode must use the bundled host; refusing to fall back
+        // keeps the test honest (a silent fallback would re-test the
+        // inbox conhost and prove nothing).
+        if (bundled && !ResolveBundledConPty())
+        {
+            Console.WriteLine("BUNDLED mode requires conpty.dll beside the exe; aborting.");
+            return 2;
+        }
+        if (!bundled)
+        {
+            Console.WriteLine("CONPTY-HOST kernel32 (inbox conhost)");
+        }
 
         // EchoCon: enable VT processing on our own stdout. Best effort.
         IntPtr hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -200,7 +300,7 @@ internal static class Program
         }
         Console.WriteLine("SIZE " + size.X + "x" + size.Y);
 
-        int hr = CreatePseudoConsole(size, hPipePTYIn, hPipePTYOut, 0, out IntPtr hPC);
+        int hr = CreatePseudoConsoleResolved(size, hPipePTYIn, hPipePTYOut, 0, out IntPtr hPC);
         if (hr != 0)
         {
             Console.WriteLine("CREATEPSEUDOCONSOLE failed hr=" + hr + " GLE=" + Marshal.GetLastWin32Error());
@@ -301,7 +401,7 @@ internal static class Program
         DeleteProcThreadAttributeList(siex.lpAttributeList);
         Marshal.FreeHGlobal(siex.lpAttributeList);
         Marshal.FreeHGlobal(pHpc);
-        ClosePseudoConsole(hPC);
+        ClosePseudoConsoleResolved(hPC);
         CloseHandle(hAppWrite);
         CloseHandle(hAppRead);
 
