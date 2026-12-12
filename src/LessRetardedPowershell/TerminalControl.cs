@@ -174,6 +174,25 @@ public sealed class TerminalControl : Control
     // session live; tab completion (U7-4) lists this directory.
     private string _currentDirectory = string.Empty;
 
+    // Tab completion (U7-4): file and directory name completion only
+    // — command-name completion is NOT implemented. The listing of
+    // the current directory is cached from the app side (filesystem
+    // calls only, never injected into the shell) and refreshed when a
+    // new prompt arrives (directory change or command completed).
+    // Staleness is a non-issue per Penny. Repeated Tab cycles the
+    // matches one per press, alphabetical, wrapping.
+    private sealed class CompletionEntry
+    {
+        public string Name = string.Empty;
+        public bool IsDirectory;
+    }
+
+    private readonly List<CompletionEntry> _completionCache = new List<CompletionEntry>();
+    private string? _completionFragment;
+    private string _completionPrefix = string.Empty;
+    private List<CompletionEntry> _completionMatches = new List<CompletionEntry>();
+    private int _completionIndex = -1;
+
     // Echo suppression. The shell echoes exactly what was sent (probe
     // proved per-byte echo), so the app strips the exact sent bytes
     // from the front of the incoming stream — otherwise every
@@ -696,6 +715,8 @@ public sealed class TerminalControl : Control
             return;
         if (line.Cells[line.Cells.Count - 1].Ch != ' ')
             return;
+        bool wasAtPrompt = _atPrompt;
+        int prevStartRow = _inputStartDocRow;
         _atPrompt = true;
         _inputStartDocRow = _scrollback.Count + _cursorRow;
         _inputStartCol = _cursorCol;
@@ -717,8 +738,209 @@ public sealed class TerminalControl : Control
                 DirectoryChanged?.Invoke(this, EventArgs.Empty);
             }
         }
+        // A new prompt — the first one, or a fresh row after a command
+        // — refreshes the completion cache (a directory change and a
+        // completed command both land here) and resets any cycle.
+        if (!wasAtPrompt || _inputStartDocRow != prevStartRow)
+        {
+            RefreshCompletionCache();
+            ResetCompletion();
+        }
         if (_inputLine.Length > 0)
             EchoBufferedInput();
+    }
+
+    // ---------- tab completion (file/dir names only) ----------
+
+    private void RefreshCompletionCache()
+    {
+        _completionCache.Clear();
+        if (_currentDirectory.Length == 0)
+            return;
+        try
+        {
+            foreach (string entry in Directory.GetFileSystemEntries(_currentDirectory))
+            {
+                string name = Path.GetFileName(entry);
+                if (name.Length == 0)
+                    continue;
+                bool isDir = (File.GetAttributes(entry) & FileAttributes.Directory) != 0;
+                _completionCache.Add(new CompletionEntry { Name = name, IsDirectory = isDir });
+            }
+            _completionCache.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            _completionCache.Clear();
+        }
+    }
+
+    private void ResetCompletion()
+    {
+        _completionFragment = null;
+        _completionPrefix = string.Empty;
+        _completionMatches = new List<CompletionEntry>();
+        _completionIndex = -1;
+    }
+
+    /// <summary>
+    /// Tab completion. Returns true when Tab was handled: a match was
+    /// inserted, the cycle advanced, or a fragment was present with
+    /// zero matches (Tab then does nothing — no spaces are inserted
+    /// into the fragment). Returns false only when there is no word
+    /// fragment to complete (empty or whitespace-only line), so the
+    /// caller falls back to inserting 4 spaces. Only runs at a prompt.
+    /// </summary>
+    private bool HandleTabCompletion()
+    {
+        if (!_atPrompt)
+            return false;
+        int fragStart = _inputCursor;
+        while (fragStart > 0 && !char.IsWhiteSpace(_inputLine[fragStart - 1]))
+            fragStart--;
+        if (fragStart >= _inputCursor)
+            return false;
+        string fragment = _inputLine.ToString(fragStart, _inputCursor - fragStart);
+
+        // Still cycling the same fragment: walk the matches one per
+        // press, alphabetical, wrapping. The line still showing the
+        // last inserted match also counts — the user has not edited
+        // since we inserted it.
+        if (_completionFragment != null)
+        {
+            if (fragment == _completionFragment)
+            {
+                CycleCompletion(fragStart);
+                return true;
+            }
+            if (_completionMatches.Count > 0 && _completionIndex >= 0)
+            {
+                CompletionEntry current = _completionMatches[_completionIndex];
+                string shown = _completionPrefix + current.Name
+                    + (current.IsDirectory ? "\\" : string.Empty);
+                if (fragment == shown)
+                {
+                    CycleCompletion(fragStart);
+                    return true;
+                }
+            }
+        }
+
+        // New fragment: split off any path part. A fragment containing
+        // a separator completes within that subdir (relative to the
+        // current directory, or absolute when the fragment is rooted);
+        // a fragment ending in a separator completes within that dir
+        // with an empty name part (every entry matches).
+        int sep = fragment.LastIndexOfAny(new char[] { '\\', '/' });
+        string prefix = sep >= 0 ? fragment.Substring(0, sep + 1) : string.Empty;
+        string namePart = sep >= 0 ? fragment.Substring(sep + 1) : fragment;
+        string baseDir = ResolveCompletionDir(prefix);
+        List<CompletionEntry> matches = ListCompletionEntries(baseDir, namePart);
+        _completionFragment = fragment;
+        _completionPrefix = prefix;
+        _completionMatches = matches;
+        _completionIndex = -1;
+        if (matches.Count == 0)
+            return true;
+        _completionIndex = 0;
+        ReplaceFragment(fragStart, prefix + matches[0].Name
+            + (matches[0].IsDirectory ? "\\" : string.Empty));
+        return true;
+    }
+
+    private void CycleCompletion(int fragStart)
+    {
+        if (_completionMatches.Count == 0)
+            return;
+        _completionIndex = (_completionIndex + 1) % _completionMatches.Count;
+        CompletionEntry match = _completionMatches[_completionIndex];
+        ReplaceFragment(fragStart, _completionPrefix + match.Name
+            + (match.IsDirectory ? "\\" : string.Empty));
+    }
+
+    private string ResolveCompletionDir(string prefix)
+    {
+        if (prefix.Length == 0)
+            return _currentDirectory;
+        string dir = prefix.TrimEnd('\\', '/');
+        if (dir.Length == 0)
+            return _currentDirectory;
+        if (Path.IsPathRooted(dir))
+            return dir;
+        if (_currentDirectory.Length == 0)
+            return string.Empty;
+        return Path.Combine(_currentDirectory, dir);
+    }
+
+    private List<CompletionEntry> ListCompletionEntries(string baseDir, string namePart)
+    {
+        var matches = new List<CompletionEntry>();
+        if (baseDir.Length == 0)
+            return matches;
+        List<CompletionEntry> entries;
+        if (string.Equals(baseDir, _currentDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            entries = _completionCache;
+        }
+        else
+        {
+            entries = new List<CompletionEntry>();
+            try
+            {
+                foreach (string entry in Directory.GetFileSystemEntries(baseDir))
+                {
+                    string name = Path.GetFileName(entry);
+                    if (name.Length == 0)
+                        continue;
+                    bool isDir = (File.GetAttributes(entry) & FileAttributes.Directory) != 0;
+                    entries.Add(new CompletionEntry { Name = name, IsDirectory = isDir });
+                }
+                entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            }
+            catch
+            {
+                return matches;
+            }
+        }
+        foreach (CompletionEntry entry in entries)
+        {
+            if (entry.Name.StartsWith(namePart, StringComparison.OrdinalIgnoreCase))
+                matches.Add(entry);
+        }
+        return matches;
+    }
+
+    /// <summary>
+    /// Replace the input fragment [fragStart, cursor) with new text,
+    /// re-echo the whole line, and leave the visible cursor right
+    /// after the replacement. The completion cycle is NOT reset —
+    /// this is how Tab inserts a match.
+    /// </summary>
+    private void ReplaceFragment(int fragStart, string replacement)
+    {
+        string before = _inputLine.ToString(0, fragStart);
+        string after = _inputLine.ToString(_inputCursor, _inputLine.Length - _inputCursor);
+        string newLine = before + replacement + after;
+        int newCursor = fragStart + replacement.Length;
+        if (_atPrompt)
+            EraseInputEcho();
+        _inputLine.Clear();
+        _inputLine.Append(newLine);
+        _inputCursor = 0;
+        if (!_atPrompt)
+        {
+            _inputCursor = newCursor;
+            return;
+        }
+        _inputActive = true;
+        for (int i = 0; i < _inputLine.Length; i++)
+        {
+            EchoCharAtCursor(_inputLine[i]);
+            _inputCursor++;
+        }
+        _inputCursor = newCursor;
+        MoveCursorToInput();
+        AfterOutputChanged();
     }
 
     // ---------- input line (pipe mode local editing) ----------
@@ -766,6 +988,7 @@ public sealed class TerminalControl : Control
 
     private void InputChar(char c)
     {
+        ResetCompletion();
         if (!_atPrompt)
         {
             _inputLine.Insert(_inputCursor, c);
@@ -819,6 +1042,7 @@ public sealed class TerminalControl : Control
 
     private void SubmitInputLine()
     {
+        ResetCompletion();
         string line = _inputLine.ToString();
         if (line.Length > 0)
         {
@@ -853,6 +1077,7 @@ public sealed class TerminalControl : Control
 
     private void BackspaceInput()
     {
+        ResetCompletion();
         if (_inputCursor <= 0)
             return;
         _inputLine.Remove(_inputCursor - 1, 1);
@@ -867,6 +1092,7 @@ public sealed class TerminalControl : Control
 
     private void DeleteInputChar()
     {
+        ResetCompletion();
         if (_inputCursor >= _inputLine.Length)
             return;
         _inputLine.Remove(_inputCursor, 1);
@@ -892,6 +1118,7 @@ public sealed class TerminalControl : Control
 
     private void HomeInput()
     {
+        ResetCompletion();
         _inputCursor = 0;
         if (!_inputActive)
             return;
@@ -901,6 +1128,7 @@ public sealed class TerminalControl : Control
 
     private void EndInput()
     {
+        ResetCompletion();
         _inputCursor = _inputLine.Length;
         if (!_inputActive)
             return;
@@ -910,6 +1138,7 @@ public sealed class TerminalControl : Control
 
     private void ClearInputLine()
     {
+        ResetCompletion();
         EraseInputEcho();
         _inputLine.Clear();
         _inputCursor = 0;
@@ -918,6 +1147,7 @@ public sealed class TerminalControl : Control
 
     private void HistoryPrev()
     {
+        ResetCompletion();
         if (_history.Count == 0)
             return;
         if (_historyIndex == -1)
@@ -938,6 +1168,7 @@ public sealed class TerminalControl : Control
 
     private void HistoryNext()
     {
+        ResetCompletion();
         if (_historyIndex == -1)
             return;
         if (_historyIndex < _history.Count - 1)
@@ -2208,9 +2439,14 @@ public sealed class TerminalControl : Control
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Tab:
-                // No completion in pipe mode. A tab inserts 4 spaces.
-                for (int i = 0; i < 4; i++)
-                    InputChar(' ');
+                // File/dir completion when there is a word fragment
+                // to complete; 4 spaces when the line is empty or
+                // only whitespace. Zero matches: Tab does nothing.
+                if (!HandleTabCompletion())
+                {
+                    for (int i = 0; i < 4; i++)
+                        InputChar(' ');
+                }
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
@@ -2245,11 +2481,13 @@ public sealed class TerminalControl : Control
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Right:
+                ResetCompletion();
                 MoveInputCursor(1);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 break;
             case Keys.Left:
+                ResetCompletion();
                 MoveInputCursor(-1);
                 e.Handled = true;
                 e.SuppressKeyPress = true;

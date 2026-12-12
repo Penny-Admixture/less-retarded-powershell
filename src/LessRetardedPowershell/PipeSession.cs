@@ -21,7 +21,8 @@ namespace LessRetardedPowershell;
 ///   directly) cannot run. pwsh itself and normal commands work.
 /// - No PSReadLine: the shell cannot echo or edit the input line,
 ///   so TerminalControl does its own line editing (local echo,
-///   history; completion is NOT available).
+///   history, file/dir tab completion — command-name completion is
+///   NOT implemented).
 /// - No shell prompt: with stdin redirected pwsh prints no prompt,
 ///   so TerminalControl prints its own prompt (or renders the prompt
 ///   the shell's prompt function emits, when it emits one).
