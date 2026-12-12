@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U2-pipe Unit 2 DONE + pushed (headless PipeTest on PC: pipe mode WORKS, both variants); Unit 2b next: byte-probe harness (per-byte echo? backspace? arrows?) + Break retest with FreeConsole",
+  "current_unit": "U2-pipe Unit 2b DONE + pushed (probe harness); running the probe on her PC next",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -27,8 +27,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T14:57:36+00:00",
-  "local_commit": "37d118a",
+  "last_updated": "2026-12-12T14:59:35+00:00",
+  "local_commit": "a7acfec",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -42,10 +42,10 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "f80bb56eb195fe14fcfa17c137a7145ea958db9d",
+  "remote_push_sha": "2b9ab9828ec3b99ffc6326046ed356223d6e52df",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
-  "status": "U2-pipe Unit 2 done Dec 12 ~09:56 EST, verdict: PIPE MODE WORKS (marker, location, stderr, ANSI, prompt all True, both variants). Two design surprises: shell DOES print a prompt with cwd and DOES echo input lines in pipe mode, so the app must NOT print its own prompt or echo locally. Break test INCONCLUSIVE (Ctrl-C failed in the console-app harness; respawn reader bug). Byte probe needed before the Unit 3 control rewire.",
+  "status": "U2-pipe Unit 2b done Dec 12 ~10:00 EST, pushed 2b9ab982. Probe harness adds: byte-by-byte echo probe, backspace, Up arrow, no-console variant, Break retest with FreeConsole + SetConsoleCtrlHandler swallow handler + reader restart after respawn.",
   "units": [
     {
       "commit": "d7db8cb",
@@ -140,6 +140,14 @@
       "commit": "37d118a",
       "push": "f80bb56eb195fe14fcfa17c137a7145ea958db9d",
       "verified": "PipeTest.exe hash-verified on PC; run EXIT 0 ~29 s; both variants marker/location/stderr/ansi/prompt True; break inconclusive (harness console-attach + reader-restart bugs); record PC-RUN-PIPE-20261212.md"
+    },
+    {
+      "id": "U2-pipe-unit2b",
+      "name": "Probe harness (byte echo, backspace, Up arrow, no-console, Break retest)",
+      "status": "done_pushed",
+      "commit": "a7acfec",
+      "push": "2b9ab9828ec3b99ffc6326046ed356223d6e52df",
+      "verified": "dotnet build app + PipeTest 0 errors 0 warnings; PipeTest.exe 170422 B sha256 89760d7e"
     }
   ],
   "pwsh_switch": {
@@ -200,6 +208,7 @@
     "design": "No ConPTY at all. PipeSession spawns pwsh.exe (powershell 5.1 fallback) with stdin/stdout/stderr on anonymous pipes; stdout AND stderr share one pipe so error records stay visible. Child gets its own hidden console (CREATE_NEW_CONSOLE + SW_HIDE) purely so Break can deliver a real Ctrl-C event via AttachConsole + GenerateConsoleCtrlEvent. If that fails, fallback is kill-and-respawn (loses shell state). Same public surface as ConPtySession (Start/OutputStream/Write/WriteText/Resize/GetExitCode/Dispose) plus Break()/Respawn() and a Generation counter so a reader can tell a respawn from a real exit.",
     "tradeoffs": "No real console: full-screen TUIs, hidden-input password prompts, and anything calling console APIs directly cannot run. No PSReadLine: the app does its own line editing (local echo, history; completion NOT available). No shell prompt in pipe mode: the app prints its own PS> prompt (or renders the prompt the shell prompt function emits).",
     "unit1": "done Dec 12 ~09:54 EST: PipeSession.cs + test/PipeTest/ (links PipeSession.cs; two variants plain + app startup command line; break test Start-Sleep 30 + Break + echo-back). Build 0 errors 0 warnings. PipeTest.exe 166838 B sha256 0dac1b818e1682dfce289228162e766360d1ed44e07d56999b2c012df752b024. App exe republished 206458 B sha256 c5008166516ea3a7794b48056db13eea285bc968aef13cf2a84c284fa677c990 (PipeSession compiled in, TerminalControl still on ConPtySession until Unit 3). Local d9942a8, remote b07f5ddd49e6cdda92253aca95d32d15b9b27f0a.",
-    "unit2": "done Dec 12 ~09:56 EST: PipeTest.exe 166838 B shipped to C:\\Users\\llm_development\\pipe-test\\ (75 chunks, dir + certutil sha256 verified exact), headless run EXIT 0 in ~29 s. VERDICT: PIPE MODE WORKS. Variant A + B: marker=True location=True stderr=True ansi=True prompt=True; exit code 0. Surprises: shell prints its own prompt (PS <cwd>> ) and echoes input lines, so Unit 3 must NOT print its own prompt or echo locally. Break INCONCLUSIVE: BREAK-RESULT=Killed (harness is a console app so AttachConsole fails); respawn worked (new pid 50244) but the harness never restarted its reader, so after-break-marker=False proves nothing. Record test/ConPtyTest/PC-RUN-PIPE-20261212.md. C: free ~9.7 GiB at ship time."
+    "unit2": "done Dec 12 ~09:56 EST: PipeTest.exe 166838 B shipped to C:\\Users\\llm_development\\pipe-test\\ (75 chunks, dir + certutil sha256 verified exact), headless run EXIT 0 in ~29 s. VERDICT: PIPE MODE WORKS. Variant A + B: marker=True location=True stderr=True ansi=True prompt=True; exit code 0. Surprises: shell prints its own prompt (PS <cwd>> ) and echoes input lines, so Unit 3 must NOT print its own prompt or echo locally. Break INCONCLUSIVE: BREAK-RESULT=Killed (harness is a console app so AttachConsole fails); respawn worked (new pid 50244) but the harness never restarted its reader, so after-break-marker=False proves nothing. Record test/ConPtyTest/PC-RUN-PIPE-20261212.md. C: free ~9.7 GiB at ship time.",
+    "unit2b": "done Dec 12 ~10:00 EST: PipeSession gains optional withConsole=false start + SetConsoleCtrlHandler swallow handler installed in Break() before AttachConsole (a Ctrl-C event is delivered to every process attached to the child console, including the caller). PipeTest gains: restartable reader (StartReader), FreeConsole + CancelKeyPress swallow before the Break test, byte-by-byte probe (per-byte echo? backspace 0x7f? Up arrow ESC [ A?), and a no-console variant. Build 0 errors 0 warnings. PipeTest.exe 170422 B sha256 89760d7e1092952f7fa6e2f77ff7ea44c672f750f5d83aaa0dfab48841ad45b8. Local a7acfec, remote 2b9ab9828ec3b99ffc6326046ed356223d6e52df."
   }
 }
