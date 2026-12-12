@@ -27,8 +27,8 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-12T15:22:26+00:00",
-  "local_commit": "d6eed70",
+  "last_updated": "2026-12-12T15:22:43+00:00",
+  "local_commit": "99138e0",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
   "pc_dotnet_runtimes": [
@@ -42,7 +42,7 @@
   "publish_exe_bytes": 203386,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
-  "remote_push_sha": "4d12a607ce174e12b969432cc0b4905d69493c0e",
+  "remote_push_sha": "f577ffcf3f2b64927e302dd38422c1671e200461",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
   "status": "U2-pipe Unit 3b done Dec 12 ~10:17 EST. ControlTest PASS 8/8 on her PC: Ctrl+A selects whole session (205 lines, scrollback included), copy is literal grid text with prompt prefix on every prompt line incl. post-cd PS C:\\Users\\llm_development> (directory context), clipboard identical (2144 chars). Run 1 had 1 FAIL that was a harness assertion bug (expected >=5 prompt lines, true count 4); fixed and re-run clean. Unit 4 next.",
@@ -161,8 +161,8 @@
       "id": "U2-pipe-unit3b",
       "name": "Ctrl+A whole-session + prompt-prefix copy verification (ControlTest harness on PC)",
       "status": "done_verified",
-      "commit": "",
-      "push": "",
+      "commit": "99138e0",
+      "push": "f577ffcf3f2b64927e302dd38422c1671e200461",
       "verified": "ControlTest run 2 on PC ~10:17 EST: VERDICT PASS 8/8, failures=0; record PC-RUN-CONTROL-20261212.md"
     }
   ],
