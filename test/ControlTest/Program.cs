@@ -544,6 +544,14 @@ internal static class Program
                 try { _mainForm.PerformLayout(); } catch { }
                 foreach (var tab in GetMainFormTabs())
                 {
+                    // Dock must be None first: with Dock=Fill an
+                    // explicit Size assignment is ignored (Run 5
+                    // logged Size=200x100 right after setting
+                    // 1280x720). Undocked, the size sticks and the
+                    // session starts at 140 cols, so the prompt fits
+                    // on one row. The form is never shown, so the
+                    // undocking is invisible.
+                    tab.term.Dock = DockStyle.None;
                     tab.term.Size = new System.Drawing.Size(1280, 720);
                     Log("MainForm tab '" + tab.page.Text + "' sized Size=" + tab.term.Size + " ClientSize=" + tab.term.ClientSize);
                 }
