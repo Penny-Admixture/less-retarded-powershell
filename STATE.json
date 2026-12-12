@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U7-2 in progress (TerminalControl integration + PipeSession working-directory parameter)",
+  "current_unit": "U7-3 in progress (MainForm integration: session save/restore, rename menu + dialog)",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -192,7 +192,8 @@
     {
       "id": "U7-2",
       "name": "TerminalControl integration (starting directory, current-directory tracking, history seed/append) + PipeSession working-directory parameter",
-      "status": "pending"
+      "status": "done",
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest (AppState.cs linked in); StoreTest still PASS"
     },
     {
       "id": "U7-3",

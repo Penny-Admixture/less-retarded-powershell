@@ -157,6 +157,7 @@ internal sealed class PipeSession : IDisposable
     private FileStream? _inputStream;
     private FileStream? _outputStream;
     private string _commandLine = string.Empty;
+    private string? _workingDirectory;
     private short _cols;
     private short _rows;
     private bool _withConsole = true;
@@ -171,12 +172,21 @@ internal sealed class PipeSession : IDisposable
 
     public int ProcessId => _processId;
 
-    public void Start(string commandLine, short cols, short rows, bool withConsole = true)
+    /// <summary>
+    /// Start the shell. workingDirectory is passed straight to
+    /// CreateProcess lpCurrentDirectory, so the shell starts in that
+    /// directory — never faked with a Set-Location first command,
+    /// which would pollute the log and the history. Null means the
+    /// app's own working directory. Stored so Respawn restarts in
+    /// the same directory.
+    /// </summary>
+    public void Start(string commandLine, short cols, short rows, bool withConsole = true, string? workingDirectory = null)
     {
         _commandLine = commandLine;
         _cols = cols;
         _rows = rows;
         _withConsole = withConsole;
+        _workingDirectory = workingDirectory;
         Generation++;
 
         var sa = new SecurityAttributes
@@ -226,7 +236,7 @@ internal sealed class PipeSession : IDisposable
             true,
             creationFlags,
             IntPtr.Zero,
-            null,
+            _workingDirectory,
             ref startup,
             out ProcessInformation pi);
         if (!ok)
@@ -368,7 +378,7 @@ internal sealed class PipeSession : IDisposable
             }
         }
         TeardownProcess();
-        Start(_commandLine, _cols, _rows, _withConsole);
+        Start(_commandLine, _cols, _rows, _withConsole, _workingDirectory);
     }
 
     private void TeardownProcess()

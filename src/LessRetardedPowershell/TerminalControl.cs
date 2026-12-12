@@ -163,6 +163,17 @@ public sealed class TerminalControl : Control
     private int _historyIndex = -1;
     private string _historySaved = string.Empty;
 
+    // Persistent history: seeded from history.txt at construction,
+    // appended live on every submit. The store is created in the
+    // constructor; _history is the in-memory working copy that
+    // Up/Down cycle through.
+    private readonly HistoryStore _historyStore;
+
+    // Current directory, parsed from the shell prompt ("PS <path>> ")
+    // in DetectPrompt. MainForm uses DirectoryChanged to save the
+    // session live; tab completion (U7-4) lists this directory.
+    private string _currentDirectory = string.Empty;
+
     // Echo suppression. The shell echoes exactly what was sent (probe
     // proved per-byte echo), so the app strips the exact sent bytes
     // from the front of the incoming stream — otherwise every
@@ -216,6 +227,19 @@ public sealed class TerminalControl : Control
     public string CommandLine { get; } = ShellCommand;
 
     public string LogPath { get; }
+
+    /// <summary>Directory the shell is currently in, from its prompt. Empty until the first prompt arrives.</summary>
+    public string CurrentDirectory => _currentDirectory;
+
+    /// <summary>Raised on the UI thread when the parsed current directory changes.</summary>
+    public event EventHandler? DirectoryChanged;
+
+    /// <summary>
+    /// Directory the new shell starts in. Set before the handle is
+    /// created (MainForm sets it before adding the control to a tab);
+    /// after the handle exists the session is already running.
+    /// </summary>
+    public string? StartingDirectory { get; set; }
 
     public bool IsExited => _exited;
 
@@ -272,6 +296,12 @@ public sealed class TerminalControl : Control
         {
             _logWriter = null;
         }
+
+        // Persistent history: previous sessions' commands seed the
+        // Up/Down cycle, so Up after a restart walks them most recent
+        // first. The store caps at 10,000 on load.
+        _historyStore = new HistoryStore(AppPaths.AppDir);
+        _history.AddRange(_historyStore.Load());
 
         for (int i = 0; i < _rows; i++)
             _screen.Add(new Line());
@@ -390,7 +420,8 @@ public sealed class TerminalControl : Control
             + " session-kind=" + PipeSession.SessionKind);
         try
         {
-            _session.Start(ShellCommand, (short)_cols, (short)_rows);
+            _session.Start(ShellCommand, (short)_cols, (short)_rows,
+                workingDirectory: StartingDirectory);
         }
         catch (Exception ex)
         {
@@ -657,6 +688,24 @@ public sealed class TerminalControl : Control
         _atPrompt = true;
         _inputStartDocRow = _scrollback.Count + _cursorRow;
         _inputStartCol = _cursorCol;
+        // Parse the current directory out of the prompt ("PS <path>> "):
+        // the path runs from after "PS " to the first '>' — a Windows
+        // path cannot contain '>', so the first one ends the path even
+        // for nested prompts ("PS C:\dir>> "). A change raises
+        // DirectoryChanged so MainForm can save the session live.
+        // (Line.Text trims trailing spaces, so the prompt here reads
+        // "PS C:\dir>" with no trailing space.)
+        string promptText = line.Text;
+        int gt = promptText.IndexOf('>', 3);
+        if (gt > 3)
+        {
+            string dir = promptText.Substring(3, gt - 3);
+            if (dir.Length > 0 && dir != _currentDirectory)
+            {
+                _currentDirectory = dir;
+                DirectoryChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
         if (_inputLine.Length > 0)
             EchoBufferedInput();
     }
@@ -763,7 +812,10 @@ public sealed class TerminalControl : Control
         if (line.Length > 0)
         {
             if (_history.Count == 0 || _history[_history.Count - 1] != line)
+            {
                 _history.Add(line);
+                _historyStore.Append(line);
+            }
         }
         _historyIndex = -1;
         _historySaved = string.Empty;

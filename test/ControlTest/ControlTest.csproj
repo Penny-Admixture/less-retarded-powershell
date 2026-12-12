@@ -15,5 +15,6 @@
     <Compile Include="..\..\src\LessRetardedPowershell\TerminalControl.cs" Link="TerminalControl.cs" />
     <Compile Include="..\..\src\LessRetardedPowershell\PipeSession.cs" Link="PipeSession.cs" />
     <Compile Include="..\..\src\LessRetardedPowershell\MainForm.cs" Link="MainForm.cs" />
+    <Compile Include="..\..\src\LessRetardedPowershell\AppState.cs" Link="AppState.cs" />
   </ItemGroup>
 </Project>
