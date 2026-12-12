@@ -209,7 +209,9 @@
       "id": "U7-4",
       "name": "Tab completion in TerminalControl",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS; live cycling checks deferred to U7-6 harness on PC"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS; live cycling checks deferred to U7-6 harness on PC",
+      "commit": "7dfdcdc",
+      "push": "1f1da4c765a79b09f5926ea3e55a7b21b8535faa"
     },
     {
       "id": "U7-5",
