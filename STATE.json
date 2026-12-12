@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U1-bundled DONE (fix DISPROVEN); next step is Penny's call on older-conpty test, O1/O2/O4/O5/O6, or pipe-fallback",
+  "current_unit": "U1-wezterm-exact: Unit 1 identify DONE; Unit 2 swap-in in progress (WezTerm 20250725 host, conpty.dll 1.22.2502.04002)",
   "deferred": [
     "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
@@ -45,7 +45,7 @@
   "remote_push_sha": "9ea8ee3d6461b512f2295adf5960fc00b89c139e",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
   "repo": "Penny-Admixture/less-retarded-powershell",
-  "status": "U1-bundled COMPLETE and DISPROVEN: bundled conpty.dll 1.25.x fails identically to inbox conhost (zero bytes, child 0xC0000005, 2 runs). Staged build in publish\\ will show the same no-prompt symptom; its only improvement is SetErrorMode dialog suppression. Remaining: older-conpty test (WezTerm's mid-2023 host), O1/O2/O4/O5/O6, or pipe-fallback — all need Penny's word.",
+  "status": "U1-wezterm-exact in progress (Penny authorized ~09:22 EST Dec 12): Unit 1 identify DONE — WezTerm 20250725 ships conpty.dll 1.22.2502.04002 (109104 B, sha256 375bfb04) + OpenConsole.exe 1.22.2502.04002 (1153064 B, sha256 55b18996), both Authenticode Valid. NuGet has NO 1.22.x (versions start at 1.24.260303001) — her install is the ONLY source for the exact files. U1-bundled 1.25.x remains DISPROVEN.",
   "units": [
     {
       "commit": "d7db8cb",
@@ -106,6 +106,12 @@
       "name": "stage bundled-loader app build + native files in publish on PC",
       "status": "done",
       "verified": "publish\\ on PC: LessRetardedPowershell.exe 203386 B sha256 c4e8cedbe6d0a171602577ce8ec4028571637c8a7adec140f46eb1971494df93; conpty.dll sha256 e971856f, Authenticode Valid; OpenConsole.exe 1089336 B sha256 b17e48b0, Authenticode Valid. No instance was running when staged (tasklist confirmed none); nothing was launched. Local 8bd01b8 is the record commit; remote 9ea8ee3d."
+    },
+    {
+      "id": "U1-wezterm-exact-identify",
+      "name": "identify WezTerm's exact ConPTY files on her PC (read-only)",
+      "status": "done",
+      "verified": "WezTerm 20250725-073938-dd6e5bd2 at C:\\Program Files\\WezTerm\\. conpty.dll 109104 B FileVersion 1.22.2502.04002 sha256 375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777 Authenticode Valid. OpenConsole.exe 1153064 B FileVersion 1.22.2502.04002 sha256 55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4 Authenticode Valid. Both dated 07/30/2025 02:44 AM. Nothing in her WezTerm install was modified (dir + certutil + powershell reads only). NuGet version list checked on VM: starts at 1.24.260303001, NO 1.22.x exists — her install is the only source; the NuGet-fallback path is impossible."
     }
   ],
   "pwsh_switch": {
@@ -127,5 +133,14 @@
     "run2": "~09:02 EST: identical — child pid 49360, zero bytes both checks, exit 3221225794 (0xC0000005).",
     "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either — inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run — SetErrorMode suppression worked.",
     "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done."
+  },
+  "wezterm_conpty": {
+    "authorized": "Penny Dec 12 ~09:22 EST (yes please, copy exactly what WezTerm is using)",
+    "wezterm_version": "20250725-073938-dd6e5bd2",
+    "wezterm_dir": "C:\\Program Files\\WezTerm",
+    "conpty_dll": {"bytes": 109104, "file_version": "1.22.2502.04002", "sha256": "375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777", "authenticode": "Valid", "dated": "07/30/2025 02:44 AM"},
+    "openconsole_exe": {"bytes": 1153064, "file_version": "1.22.2502.04002", "sha256": "55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4", "authenticode": "Valid", "dated": "07/30/2025 02:44 AM"},
+    "nuget_note": "NuGet Microsoft.Windows.Console.ConPTY version list starts at 1.24.260303001 — no 1.22.x was ever published, so her WezTerm install is the only source for the exact files.",
+    "identify_status": "done Dec 12 ~09:23 EST, read-only probes only"
   }
 }

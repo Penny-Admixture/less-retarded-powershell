@@ -298,6 +298,41 @@ not retarded.
   the GUI app on her PC; NEVER run a ConPTY-child test without
   the error-mode suppression (the ~08:35 EST dialogs were the
   previous worker's test missing SEM_NOGPFAULTERRORBOX).
+- U1-wezterm-exact (authorized Penny, Dec 12, 2026 ~09:22 EST — "yes
+  please, copy exactly what WezTerm is using"): the U1-bundled fix was
+  DISPROVEN because it fetched the LATEST NuGet package (1.25.261109001)
+  instead of what WezTerm actually ships. The whole point of the
+  WezTerm route was to copy what WezTerm does, and WezTerm ships a
+  much older host. This unit swaps in WezTerm's EXACT files, taken
+  from her own install (read-only — never modify, move, delete, or
+  overwrite anything in her WezTerm install; copy only).
+  Unit 1 — IDENTIFY (done Dec 12 ~09:23 EST, read-only probes):
+  WezTerm 20250725-073938-dd6e5bd2 at C:\Program Files\WezTerm\.
+  conpty.dll 109,104 B, FileVersion 1.22.2502.04002, sha256
+  375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777,
+  Authenticode Valid. OpenConsole.exe 1,153,064 B, FileVersion
+  1.22.2502.04002, sha256
+  55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4,
+  Authenticode Valid. Both files dated 07/30/2025 02:44 AM.
+  NuGet has NO 1.22.x: the package version list starts at
+  1.24.260303001, so there is no NuGet version matching her files —
+  her install is the ONLY source. The fallback in the brief (fetch
+  the exact NuGet version) is impossible; copy her files.
+  Unit 2 — SWAP IN: copy her two files into native/conpty/
+  (replacing the 1.25.x pair), update native/conpty/README.md with
+  the exact version, source, sizes, sha256; rewrite fetch-conpty.sh
+  (no NuGet source exists — it documents the WezTerm-install copy
+  and verifies hashes). Binaries NOT committed, same as before.
+  Unit 3 — REBUILD + STAGE: build-publish.bat on the VM (exe
+  should be byte-identical, source unchanged since the bundled-code
+  unit), ship exe + her two files to PC publish\, verify sizes +
+  sha256 match exactly (dir + certutil). Never launch the GUI app.
+  Unit 4 — HEADLESS TEST: MsConPtyTest `bundled` mode against the
+  swapped files, pwsh child, two runs. Success is bytes > 0 and
+  MARKER_BUNDLED coming back. SetErrorMode in place before spawning
+  children so no fault dialog pops on her desktop. If it still
+  returns zero bytes, report plainly: the break is deeper than any
+  console host.
 - U2 (next): full taskbar treatment (AppUserModelID at process start,
   unique icon, window identity, Start Menu shortcut) + app icon file.
 - U3: Find (Ctrl+F) in the current tab's scrollback.
