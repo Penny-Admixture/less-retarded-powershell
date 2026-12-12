@@ -1,1 +1,97 @@
-{"app_user_model_id": "PennyAdmixture.LessRetardedPowershell", "current_unit": "U1 pwsh switch DONE (fix disproven); next step is Penny\u2019s call on O1/O2/O4/O5/O6 or pipe-fallback", "deferred": ["Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)", "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"], "diagnosis": {"conhost_headless": "running for both sessions (PIDs 24164, 42020), so the PTY is created and the child is attached", "diag_evidence": "session-started + reader-started, no first-output, no reader exception, no reader exit; per-tab logs header-only (144 B)", "no_prompt_root_cause": "ENVIRONMENTAL, not ConPtySession. MS-sample EchoCon test (zero shared code) got zero bytes from powershell.exe 5.1 and cmd.exe (cmd crashed 0xC0000005) on her PC. DLL hunt (OpenCode read-only, Dec 12 ~08:15 EST, test/ConPtyTest/DLL-HUNT-20261212.md): zero suspicious DLLs in any console process, AppInit empty, no IFEO, no faulting module in Event Viewer, no Event 1000s Dec 12. Working path is WezTerm OpenConsole + pwsh.exe (PowerShell 7); failing path is inbox conhost + powershell.exe 5.1. Top hypothesis: Windows 11 26H2 ConPTY/conhost regression (PC upgraded 24H2 -> 26H2, build 26300.9807, between Dec 8-12).", "tool": "test/ConPtyTest/ (minimal console app reusing ConPtySession, built cleanly on VM, 164290 B) - NOT run on PC, needs Penny's word first", "ms_sample": "test/MsConPtyTest/ (EchoCon translation, zero shared code): powershell 0 bytes, cmd 0 bytes + 0xC0000005; record test/ConPtyTest/PC-RUN-MS-SAMPLE-20261212.md; exe 163790 B on PC, sha256 ce986ea1f8f2fe7ff6458737cb4a40c2905d01e50f7ca961fc0feb0b0c9bbf73", "dll_hunt": "OpenCode read-only, Dec 12 ~08:15 EST, $0 (OpenRouter Nemotron free). No faulting module, no non-Microsoft DLLs, AppInit empty, no IFEO. Defender AMServiceEnabled True but AntivirusEnabled False, RealTimeProtectionEnabled False; AMSI DLLs still loaded in powershell.exe (H2). Caveat: overlay-running status UNPROVEN (bad tasklist /FI usage + overlapp typo); PID 11820 exited on its own, nothing killed."}, "dotnet_sdk": {"channel": "8.0", "install_dir": "/home/hatch/workspace/dotnet", "status": "installed", "version": "8.0.428"}, "fix_round": {"build": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 201338 B", "double_tab_bug": "fixed: SelectedIndexChanged attached after the first NewTab(); two sessions started 95 s apart (06:30:03 and 06:31:38), so the second tab was not a startup duplicate", "look": "ghost transparency per UI-AESTHETIC.md: TransparencyKey shell + form Opacity 0.88, dark wash terminal area, owner-drawn tabs, ghostly hairline outlines, soft selection wash, custom ghost scrollbar, dark translucent menus, dark title bar", "no_prompt_evidence": "fix round did NOT fix the prompt: .diag shows reader blocked with zero bytes; child alive; conhost running", "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime", "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"}, "last_updated": "2026-12-12T08:40:00-05:00", "local_commit": "4c26c27", "local_dir": "/home/hatch/workspace/less-retarded-powershell", "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell", "pc_dotnet_runtimes": ["Microsoft.WindowsDesktop.App 8.0.18", "Microsoft.WindowsDesktop.App 8.0.19", "Microsoft.WindowsDesktop.App 8.0.34"], "pc_process": "none running (all instances killed Dec 12 ~06:38 EST per Penny's stop-launch order; exe staged, not launched)", "pc_staged_exe_bytes": 201338, "project": "less-retarded-powershell", "publish_exe_bytes": 201338, "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)", "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50", "remote_push_sha": "9c88b5c17cf095341793f15947157bb9f39490ab", "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell", "repo": "Penny-Admixture/less-retarded-powershell", "status": "pwsh switch built, pushed, staged on PC \u2014 but headless proof shows it does NOT fix the no-prompt bug. pwsh under inbox ConPTY returns zero bytes like 5.1 and cmd. Break is in the inbox conhost/ConPTY layer (26H2). No launches until Penny says so.", "units": [{"commit": "d7db8cb", "id": "U0", "name": "scaffold", "push": "a00989743a43de55acf6b053598c87354b3beb2b", "status": "done", "verified": "local repo init; PLAN.md, STATE.json, README.md, .gitignore written"}, {"commit": "d7db8cb", "id": "U1", "name": "skeleton that builds and runs", "push": "a00989743a43de55acf6b053598c87354b3beb2b", "status": "done_on_vm", "verified": "dotnet build 0 errors 0 warnings; dotnet publish produced LessRetardedPowershell.exe (189562 B); shipped to PC byte-exact; launched (PID 19104); prompt not visible - fix round in progress"}, {"commit": "58255b4", "id": "U1-fix", "name": "fix round: double-tab fix, ConPTY HRESULT fix, .diag diagnostics, ghost look, big window", "push": "5ad623f0809f1e44ba95e4c878c5410818b850c0", "status": "staged_not_verified", "verified": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe (201338 B); exe staged on PC (dir-confirmed 201338 B); no instance running; NOT verified on PC per Penny's stop-launch order; no-prompt bug still open (.diag: reader blocked, zero bytes)"}, {"id": "U1-pwsh", "name": "switch default shell to pwsh.exe (PowerShell 7)", "status": "done_fix_disproven", "verified": "VM build 0 errors 0 warnings; pushed 9c88b5c1; staged on PC 201338 B sha256-verified; headless pwsh ConPTY test x2: zero bytes both runs (run 1 child 0xC0000005, run 2 child alive). Fix DISPROVEN, not verified."}], "pwsh_switch": {"authorized": "Penny Dec 12 ~08:23 EST (Yes, switch the terminal to pwsh 7)", "build": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 201338 B (same size as fix-round build by coincidence; embedded DLL is new \u2014 UTF-16 strings prove pwsh.exe command line + powershell.exe fallback present). MsConPtyTest 164302 B with MARKER_PWSH present.", "change": "TerminalControl.ResolveShellCommand() prefers pwsh.exe (standard folder C:\\Program Files\\PowerShell\\7 checked first, then PATH), falls back to powershell.exe 5.1 only when pwsh is absent. MainForm dead const updated to pwsh.exe. MsConPtyTest gains pwsh mode (marker MARKER_PWSH).", "road": "DOWN at last check ~08:24 EST (3x 502 TUNNEL-DOWN). Ship + headless pwsh test pending; retry with backoff.", "sha256_app": "b49a46674902261b00886d6b1b7af5f2576282bf04480260bcaac029f647ac17", "sha256_mstest": "bba5681799e382187f7849bac3da73fb4966097cc35f22c833e32164df5a839b", "status": "built on VM, PUSHED to remote main 9c88b5c1, STAGED on PC 08:34 EST (201338 B, sha256 b49a4667 exact match). HEADLESS TEST DISPROVES THE FIX: MsConPtyTest pwsh run 1 zero bytes + child crashed 0xC0000005, run 2 zero bytes + child alive (STILL_ACTIVE). pwsh.exe 7.5.4 at C:\\Program Files\\PowerShell\\7\\pwsh.exe (295456 B) confirmed on PC.", "verdict": "DISPROVEN Dec 12 ~08:37-08:38 EST. Child shell is not the variable; the console host is. WezTerm OpenConsole works; inbox conhost fails for all three shells. Record: test/ConPtyTest/PC-RUN-MS-SAMPLE-PWSH-20261212.md. Remaining: O1 update/rollback, O2 AMSI test, O4 MS report, O5 sfc/DISM, O6 ProcMon, or pipe-fallback mode \u2014 all need Penny\u2019s word."}}
+{
+  "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
+  "current_unit": "U1-bundled fetch DONE (NuGet ConPTY 1.25.261109001); app code next",
+  "deferred": [
+    "Unit 2: full taskbar treatment (AppUserModelID at process start, unique icon, shortcut)",
+    "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
+  ],
+  "diagnosis": {
+    "conhost_headless": "running for both sessions (PIDs 24164, 42020), so the PTY is created and the child is attached",
+    "diag_evidence": "session-started + reader-started, no first-output, no reader exception, no reader exit; per-tab logs header-only (144 B)",
+    "no_prompt_root_cause": "ENVIRONMENTAL, not ConPtySession. MS-sample EchoCon test (zero shared code) got zero bytes from powershell.exe 5.1 and cmd.exe (cmd crashed 0xC0000005) on her PC. DLL hunt (OpenCode read-only, Dec 12 ~08:15 EST, test/ConPtyTest/DLL-HUNT-20261212.md): zero suspicious DLLs in any console process, AppInit empty, no IFEO, no faulting module in Event Viewer, no Event 1000s Dec 12. Working path is WezTerm OpenConsole + pwsh.exe (PowerShell 7); failing path is inbox conhost + powershell.exe 5.1. Top hypothesis: Windows 11 26H2 ConPTY/conhost regression (PC upgraded 24H2 -> 26H2, build 26300.9807, between Dec 8-12).",
+    "tool": "test/ConPtyTest/ (minimal console app reusing ConPtySession, built cleanly on VM, 164290 B) - NOT run on PC, needs Penny's word first",
+    "ms_sample": "test/MsConPtyTest/ (EchoCon translation, zero shared code): powershell 0 bytes, cmd 0 bytes + 0xC0000005; record test/ConPtyTest/PC-RUN-MS-SAMPLE-20261212.md; exe 163790 B on PC, sha256 ce986ea1f8f2fe7ff6458737cb4a40c2905d01e50f7ca961fc0feb0b0c9bbf73",
+    "dll_hunt": "OpenCode read-only, Dec 12 ~08:15 EST, $0 (OpenRouter Nemotron free). No faulting module, no non-Microsoft DLLs, AppInit empty, no IFEO. Defender AMServiceEnabled True but AntivirusEnabled False, RealTimeProtectionEnabled False; AMSI DLLs still loaded in powershell.exe (H2). Caveat: overlay-running status UNPROVEN (bad tasklist /FI usage + overlapp typo); PID 11820 exited on its own, nothing killed."
+  },
+  "dotnet_sdk": {
+    "channel": "8.0",
+    "install_dir": "/home/hatch/workspace/dotnet",
+    "status": "installed",
+    "version": "8.0.428"
+  },
+  "fix_round": {
+    "build": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 201338 B",
+    "double_tab_bug": "fixed: SelectedIndexChanged attached after the first NewTab(); two sessions started 95 s apart (06:30:03 and 06:31:38), so the second tab was not a startup duplicate",
+    "look": "ghost transparency per UI-AESTHETIC.md: TransparencyKey shell + form Opacity 0.88, dark wash terminal area, owner-drawn tabs, ghostly hairline outlines, soft selection wash, custom ghost scrollbar, dark translucent menus, dark title bar",
+    "no_prompt_evidence": "fix round did NOT fix the prompt: .diag shows reader blocked with zero bytes; child alive; conhost running",
+    "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
+    "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
+  },
+  "last_updated": "2026-12-12T08:51:00-05:00",
+  "local_commit": "b1eacdc",
+  "local_dir": "/home/hatch/workspace/less-retarded-powershell",
+  "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
+  "pc_dotnet_runtimes": [
+    "Microsoft.WindowsDesktop.App 8.0.18",
+    "Microsoft.WindowsDesktop.App 8.0.19",
+    "Microsoft.WindowsDesktop.App 8.0.34"
+  ],
+  "pc_process": "none running (all instances killed Dec 12 ~06:38 EST per Penny's stop-launch order; exe staged, not launched)",
+  "pc_staged_exe_bytes": 201338,
+  "project": "less-retarded-powershell",
+  "publish_exe_bytes": 201338,
+  "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
+  "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
+  "remote_push_sha": "21953b8ec55b9d082a88c650354801c24d169623",
+  "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
+  "repo": "Penny-Admixture/less-retarded-powershell",
+  "status": "pwsh switch built, pushed, staged on PC — but headless proof shows it does NOT fix the no-prompt bug. pwsh under inbox ConPTY returns zero bytes like 5.1 and cmd. Break is in the inbox conhost/ConPTY layer (26H2). No launches until Penny says so.",
+  "units": [
+    {
+      "commit": "d7db8cb",
+      "id": "U0",
+      "name": "scaffold",
+      "push": "a00989743a43de55acf6b053598c87354b3beb2b",
+      "status": "done",
+      "verified": "local repo init; PLAN.md, STATE.json, README.md, .gitignore written"
+    },
+    {
+      "commit": "d7db8cb",
+      "id": "U1",
+      "name": "skeleton that builds and runs",
+      "push": "a00989743a43de55acf6b053598c87354b3beb2b",
+      "status": "done_on_vm",
+      "verified": "dotnet build 0 errors 0 warnings; dotnet publish produced LessRetardedPowershell.exe (189562 B); shipped to PC byte-exact; launched (PID 19104); prompt not visible - fix round in progress"
+    },
+    {
+      "commit": "58255b4",
+      "id": "U1-fix",
+      "name": "fix round: double-tab fix, ConPTY HRESULT fix, .diag diagnostics, ghost look, big window",
+      "push": "5ad623f0809f1e44ba95e4c878c5410818b850c0",
+      "status": "staged_not_verified",
+      "verified": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe (201338 B); exe staged on PC (dir-confirmed 201338 B); no instance running; NOT verified on PC per Penny's stop-launch order; no-prompt bug still open (.diag: reader blocked, zero bytes)"
+    },
+    {
+      "id": "U1-pwsh",
+      "name": "switch default shell to pwsh.exe (PowerShell 7)",
+      "status": "done_fix_disproven",
+      "verified": "VM build 0 errors 0 warnings; pushed 9c88b5c1; staged on PC 201338 B sha256-verified; headless pwsh ConPTY test x2: zero bytes both runs (run 1 child 0xC0000005, run 2 child alive). Fix DISPROVEN, not verified."
+    },
+    {
+      "id": "U1-bundled-fetch",
+      "name": "fetch Microsoft ConPTY package 1.25.261109001 (WezTerm route)",
+      "status": "done",
+      "verified": "nupkg 1763943 B sha256 3d77f535df848e44225c2a8912ac844fecb23f3057732b639f3034b587496f09; conpty.dll 119608 B sha256 e971856f89748dc3b458125e9afdd79b5e9574a7c937676116d3cbbd3b71f492; OpenConsole.exe 1089336 B sha256 b17e48b07ef153b420f0a6e178bacd31fb4c3390e21ae746586213fc0719a775; MIT LICENSE.txt (SPDX MIT, Microsoft). Binaries NOT committed (push path rejects binary content); tracked README.md + fetch-conpty.sh + .gitignore entries. Local b1eacdc, remote 21953b8e."
+    }
+  ],
+  "pwsh_switch": {
+    "authorized": "Penny Dec 12 ~08:23 EST (Yes, switch the terminal to pwsh 7)",
+    "build": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 201338 B (same size as fix-round build by coincidence; embedded DLL is new — UTF-16 strings prove pwsh.exe command line + powershell.exe fallback present). MsConPtyTest 164302 B with MARKER_PWSH present.",
+    "change": "TerminalControl.ResolveShellCommand() prefers pwsh.exe (standard folder C:\\Program Files\\PowerShell\\7 checked first, then PATH), falls back to powershell.exe 5.1 only when pwsh is absent. MainForm dead const updated to pwsh.exe. MsConPtyTest gains pwsh mode (marker MARKER_PWSH).",
+    "road": "DOWN at last check ~08:24 EST (3x 502 TUNNEL-DOWN). Ship + headless pwsh test pending; retry with backoff.",
+    "sha256_app": "b49a46674902261b00886d6b1b7af5f2576282bf04480260bcaac029f647ac17",
+    "sha256_mstest": "bba5681799e382187f7849bac3da73fb4966097cc35f22c833e32164df5a839b",
+    "status": "built on VM, PUSHED to remote main 9c88b5c1, STAGED on PC 08:34 EST (201338 B, sha256 b49a4667 exact match). HEADLESS TEST DISPROVES THE FIX: MsConPtyTest pwsh run 1 zero bytes + child crashed 0xC0000005, run 2 zero bytes + child alive (STILL_ACTIVE). pwsh.exe 7.5.4 at C:\\Program Files\\PowerShell\\7\\pwsh.exe (295456 B) confirmed on PC.",
+    "verdict": "DISPROVEN Dec 12 ~08:37-08:38 EST. Child shell is not the variable; the console host is. WezTerm OpenConsole works; inbox conhost fails for all three shells. Record: test/ConPtyTest/PC-RUN-MS-SAMPLE-PWSH-20261212.md. Remaining: O1 update/rollback, O2 AMSI test, O4 MS report, O5 sfc/DISM, O6 ProcMon, or pipe-fallback mode — all need Penny’s word."
+  }
+}
