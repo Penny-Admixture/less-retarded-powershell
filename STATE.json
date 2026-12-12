@@ -185,7 +185,9 @@
       "id": "U7-1",
       "name": "AppState.cs SessionStore + HistoryStore + test/StoreTest/ VM console test",
       "status": "done",
-      "verified": "StoreTest 28/28 PASS, exit 0, VM dotnet build 0 errors 0 warnings; app build with AppState.cs 0 errors 0 warnings"
+      "verified": "StoreTest 28/28 PASS, exit 0, VM dotnet build 0 errors 0 warnings; app build with AppState.cs 0 errors 0 warnings",
+      "commit": "15f7494",
+      "push": "dc51470b4f1acb9443fca59af70a8844bdbd97b9"
     },
     {
       "id": "U7-2",
