@@ -1,10 +1,12 @@
 # Make the Less Retarded Powershell taskbar icon.
 #
 # Design (drawn in code, the living spec — the .ico is built from
-# this, never hand-edited): a dark ghost tile (the house look —
-# near-black wash, ghostly white hairline outline) with a bright
-# cyan ">_" prompt mark. Bold shapes only, so at 16 px it still
-# reads as a cyan prompt mark on dark, recognizably a terminal.
+# this, never hand-edited): an intense fuchsia tile with a bright
+# yellow ">_" prompt mark, ghostly white hairline outline (the house
+# look, recoloured). Penny Dec 13 2026: black -> fuchsia, foreground
+# -> bright yellow, so it screams on the taskbar. Bold shapes only,
+# so at 16 px it still reads as a yellow prompt mark on fuchsia,
+# recognizably a terminal.
 #
 # The .ico is NOT committed (the GitHub push path rejects binary
 # content). This script writes it next to itself
@@ -28,9 +30,9 @@ PREVIEW_SMALL_PATH = "/tmp/lrp-icon-preview-48.png"
 
 SIZES = [16, 24, 32, 48, 64, 128, 256]
 
-TILE_FILL = (13, 18, 24, 255)          # near-black wash
+TILE_FILL = (255, 0, 255, 255)         # intense fuchsia (Penny, Dec 13 2026)
 TILE_OUTLINE = (255, 255, 255, 150)    # ghostly white hairline
-MARK = (0, 216, 255, 255)              # bright cyan prompt mark
+MARK = (255, 255, 0, 255)             # bright yellow prompt mark (Penny, Dec 13 2026)
 
 
 def sc(v, size):

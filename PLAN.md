@@ -920,3 +920,21 @@ not retarded.
   "Start with Windows" in the tab right-click menu, or run
   LessRetardedPowershell.exe --remove-startup. The app never
   re-creates the shortcut on startup.
+
+  U10 DONE Dec 13, 2026 ~04:10 EST: icon recolour — fuchsia tile,
+  yellow prompt mark. Penny: she likes the taskbar icon, wants the
+  black part intense fuchsia and the foreground (white) part bright
+  yellow or lime green so it really stands out on the taskbar.
+  Yellow picked (max pop on a dark taskbar; lime green is the swap
+  option — one constant change in make-icon.py). The generator is the
+  living spec: TILE_FILL (255, 0, 255), MARK (255, 255, 0), white
+  hairline outline kept. Regenerated .ico (12,222 B, 7 sizes
+  16/24/32/48/64/128/256, sha256
+  77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1)
+  and .b64 (16,511 bytes). Preview verified at 256 px and 48 px:
+  fuchsia tile, yellow ">_" — screams. PC step (same as U8-3/U9-3):
+  pull, build-publish.bat (decodes .b64, publishes, ships .ico),
+  stage as .new.exe if the terminal is running, swap on close. The
+  U9 autostart swap is still pending, so one close-and-swap covers
+  both. Windows icon cache can be stubborn: if the taskbar still
+  shows the old icon after the swap, unpin + repin fixes it.
