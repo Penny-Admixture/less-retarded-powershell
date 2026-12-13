@@ -1,6 +1,6 @@
 {
  "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
- "current_unit": "U10 done (icon recoloured fuchsia/yellow, pushed; PC stage + swap pending for Penny); U8 + U9 complete",
+ "current_unit": "U10-1 done (NU1301 fixed, U10 exe staged as .new.exe; close-and-swap pending for Penny); U8 + U9 complete",
  "deferred": [
   "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
  ],
@@ -26,7 +26,7 @@
   "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
   "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
  },
- "last_updated": "2026-12-13T04:10:00-05:00",
+ "last_updated": "2026-12-13T04:40:00-05:00",
  "local_commit": "142c070",
  "local_dir": "/home/hatch/workspace/less-retarded-powershell",
  "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -305,6 +305,14 @@
    "verified": "make-icon.py recoloured (TILE_FILL 255,0,255 fuchsia; MARK 255,255,0 yellow; white hairline kept); generator re-run reproduces .ico 12222 B, 7 sizes (16/24/32/48/64/128/256), sha256 77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1; .b64 16511 bytes. 256 px + 48 px previews viewed: fuchsia tile, yellow '>_' mark. PC staging NOT done: pull + build-publish.bat + swap on close still pending; U9 autostart swap also still pending, one close covers both. Pushed Dec 13 2026 ~04:19 EST as 5dc26bc7 (make-icon.py + .b64 + PLAN.md).",
    "commit": "5dc26bc7",
    "push": "5dc26bc7171c130588736ba117b1abc1d9b25a4b"
+  },
+  {
+   "id": "U10-1",
+   "name": "Fix NU1301 build failure (missing VS fallback folder) + stage U10 exe as .new.exe",
+   "status": "done",
+   "verified": "Cause verified: NU1301 names C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages, the VS fallback folder from machine-wide Microsoft.VisualStudio.FallbackLocation.config; folder deleted in Dec 12-13 disk cleanup (global .nuget cache also gone); csproj has zero PackageReferences so no package comes from it. Fix: recreated folder empty. --ignore-failed-sources TESTED and FAILED (same NU1301, Dec 13 04:35 EST) \u2014 not used. Fresh publish 04:36 EST succeeded (restore 1.92s, 0 errors). Staged publish\\LessRetardedPowershell.new.exe 281831 B sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552 (matches publish-tmp build hash) and publish\\LessRetardedPowershell.ico 12222 B sha256 77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1 (new fuchsia). src .ico was already new (decoded 04:32 AM), no delete needed. Terminal PID 58476 still running, not killed. Swap pending: Penny closes terminal, .new.exe moves over .exe (also covers pending U9 autostart swap). Temp dirs removed.",
+   "commit": "pending-push",
+   "push": "pending-push"
   }
  ],
  "pwsh_switch": {

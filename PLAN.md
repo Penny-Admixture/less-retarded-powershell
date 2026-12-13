@@ -938,3 +938,37 @@ not retarded.
   U9 autostart swap is still pending, so one close-and-swap covers
   both. Windows icon cache can be stubborn: if the taskbar still
   shows the old icon after the swap, unpin + repin fixes it.
+
+  U10-1 DONE Dec 13, 2026 ~04:40 EST: NU1301 build fix + stage U10
+  exe as .new.exe. Penny pulled U10 and ran build-publish.bat; it
+  failed at restore with NU1301: the local source 'C:\Program
+  Files (x86)\Microsoft Visual Studio\Shared\NuGetPackages'
+  doesn't exist. VERIFIED CAUSE: that path is the Visual Studio
+  fallback package folder declared in the machine-wide config
+  C:\Program Files (x86)\NuGet\Config\Microsoft.VisualStudio.
+  FallbackLocation.config. The Dec 12-13 disk cleanup deleted the
+  folder (and the whole %USERPROFILE%\.nuget\packages cache).
+  The csproj has ZERO PackageReferences, so no package actually
+  comes from that folder — restore fails on the missing folder
+  alone. FIX: recreated the folder empty (mkdir, it is just an
+  existence check for restore). TESTED AND DEAD: dotnet publish
+  --ignore-failed-sources does NOT fix this NU1301 (same error,
+  folder missing, Dec 13 04:35 EST) — do not add that flag for
+  this. If NU1301 about Shared\NuGetPackages ever returns, the
+  folder was deleted again; recreate it empty. STAGED: fresh
+  publish 04:36 EST to publish-tmp, then copied to
+  publish\LessRetardedPowershell.new.exe 281,831 B sha256
+  83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552
+  (hash matches publish-tmp build) and the new fuchsia .ico to
+  publish\LessRetardedPowershell.ico 12,222 B sha256
+  77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1.
+  The src .ico was ALREADY the new one (12,222 B, same hash,
+  decoded 04:32 AM during Penny's bat run) so no .ico delete was
+  needed. Terminal still running (PID 58476, U8 build) — NOT
+  killed, exe NOT overwritten. SWAP PENDING: Penny closes the
+  terminal, .new.exe moves over .exe; that one close also covers
+  the still-pending U9 autostart swap. The Startup shortcut
+  already targets the canonical exe (U9-3 verified), so no
+  --install-startup re-run was needed. Temp dirs publish-tmp and
+  publish-test removed. NOTE: publish\*.b64 files are stale U9
+  staging artifacts and were not touched.
