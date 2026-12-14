@@ -972,3 +972,18 @@ not retarded.
   --install-startup re-run was needed. Temp dirs publish-tmp and
   publish-test removed. NOTE: publish\*.b64 files are stale U9
   staging artifacts and were not touched.
+
+  U11 Dec 13, 2026 ~22:34 EST: rainbow prompt starts bright
+  yellow. Penny likes the new icon and the functionality, and likes
+  that the rainbow prompt is deterministic, but it started dark red
+  on black and she could not see it well at all with her color
+  blindness. Exact fix: TerminalControl._rainbowIndex starts at 1,
+  so the first prompt advance lands on yellow #FFFF00 (index 2).
+  Palette, order, and deterministic wrapping are unchanged:
+  yellow, green, cyan, blue, magenta, red, orange, then yellow.
+  Red is not removed; it returns as the sixth prompt. No palette
+  redesign without Penny's word. ControlTest expected sequence
+  updated to the same rotation. VM verification: app build and
+  ControlTest build both succeeded with 0 warnings and 0 errors;
+  sequence check PASS 10/10. PC build and staging follow the push;
+  the running terminal is not killed.

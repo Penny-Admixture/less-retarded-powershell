@@ -212,7 +212,12 @@ public sealed class TerminalControl : Control
         Color.FromArgb(255, 0, 255),   // magenta #FF00FF
     };
 
-    private int _rainbowIndex = -1;
+    // U11 (Penny, Dec 13 2026): start at bright yellow, not red.
+    // Red on black is hard for her to see with her color blindness.
+    // The palette and order are unchanged; this index is the color
+    // before the first prompt, so the first advance lands on yellow
+    // (index 2). The cycle still reaches red later.
+    private int _rainbowIndex = 1;
 
     // Echo suppression. The shell echoes exactly what was sent (probe
     // proved per-byte echo), so the app strips the exact sent bytes

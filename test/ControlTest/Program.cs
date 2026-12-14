@@ -38,17 +38,19 @@ internal static class Program
     private const uint SemFailCriticalErrors = 0x0001;
     private const uint SemNoGpfaultErrorBox = 0x8000;
 
-    // Rainbow sequence, fixed in PLAN.md U7-5: red, orange, yellow,
-    // green, cyan, blue, magenta — then wrapping to red.
+    // Rainbow sequence from the first prompt (U11): yellow, green,
+    // cyan, blue, magenta, red, orange, then wrapping to yellow.
+    // Same palette and cycle as U7-5; only the starting color moved
+    // because red on black is hard for Penny to see.
     private static readonly Color[] RainbowExpected = new Color[]
     {
-        Color.FromArgb(255, 0, 0),
-        Color.FromArgb(255, 128, 0),
         Color.FromArgb(255, 255, 0),
         Color.FromArgb(0, 255, 0),
         Color.FromArgb(0, 255, 255),
         Color.FromArgb(0, 0, 255),
         Color.FromArgb(255, 0, 255),
+        Color.FromArgb(255, 0, 0),
+        Color.FromArgb(255, 128, 0),
     };
 
     private static readonly Color DefaultFore = Color.FromArgb(204, 204, 204);
@@ -1167,8 +1169,8 @@ internal static class Program
         }
         // Control #2 prompts, in order: initial prompt, after the cd
         // to the completion dir, then one after each of the 8 echoes.
-        // 10 prompts: red, orange, yellow, green, cyan, blue,
-        // magenta, red (wrap), orange, yellow.
+        // 10 prompts: yellow, green, cyan, blue, magenta, red,
+        // orange, yellow (wrap), green, cyan.
         Check(rows.Count == 10,
             "rainbow: exactly 10 prompt rows on control #2");
         bool sequenceOk = rows.Count == 10;
@@ -1181,7 +1183,7 @@ internal static class Program
             }
         }
         Check(sequenceOk,
-            "rainbow: prompt colors follow red, orange, yellow, green, cyan, blue, magenta, then wrap to red");
+            "rainbow: prompt colors start yellow, then green, cyan, blue, magenta, red, orange, then wrap to yellow");
         bool allUniform = true;
         foreach (PromptRow row in rows)
         {
