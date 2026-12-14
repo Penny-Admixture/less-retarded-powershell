@@ -1061,3 +1061,13 @@ not retarded.
   update log under app logs, no console windows, tab restore and
   per-tab logs untouched. First update still needs one manual
   close/swap because the running version has no button.
+  U13 record Dec 14, 2026: code pushed GitHub main
+  3d3767aff61781c914b2d0b943045f5bece43d20, PC fast-forwarded.
+  UpdateTest PASS 22/22 on PC (success swap/relaunch, pull failure
+  and build failure preserve/relaunch old, dirty untouched).
+  Record test/UpdateTest/PC-RUN-U13-20261214.md. Staged
+  publish\LessRetardedPowershell.new.exe 292,583 B sha256
+  4b51e42861941aa185adef5a0b4ea283633e7461bfd53a5ff1e07a66d495bb06,
+  exact temp match, includes U11+U12+U13. Canonical unchanged.
+  No GUI launched or killed; tasklist at staging showed terminal
+  and UnrealEditor not running. NOT LIVE: one manual swap first.
