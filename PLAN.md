@@ -1029,3 +1029,14 @@ not retarded.
   The U11 yellow-first rainbow prompt is in the same source, so the
   staged build carries both. Her running terminal and UnrealEditor
   were not killed; staging/swap state in STATE.json.
+  U12 record Dec 14, 2026: code pushed to GitHub main
+  159117d3e747a2a2f35a98564df111f7857c3768 and remote-verified;
+  PC fast-forwarded to it. PC publish succeeded and staged only
+  publish\LessRetardedPowershell.new.exe, 282,343 B, sha256
+  8420fb761e31c4ab2c4cb281485be720df5d345c49804b5481ef82def58653ff,
+  exact match to the temp build. It includes U11 yellow-first prompt
+  plus U12 cls. Canonical running exe unchanged, 281,831 B, sha256
+  83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552;
+  terminal PID 12176 and UnrealEditor PID 23664 left running, no GUI
+  launched. NOT LIVE YET: when Penny closes the terminal, swap
+  .new.exe over .exe in publish, then relaunch.
