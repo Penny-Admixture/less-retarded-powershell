@@ -92,6 +92,8 @@ public sealed class MainForm : Form
 
     private readonly TabControl _tabs = new TabControl();
     private readonly TabPage _plusTab = new TabPage("+");
+    private readonly Button _updateButton = new Button();
+    private readonly ToolTip _updateToolTip = new ToolTip();
     private TabPage? _tabMenuTarget;
     private readonly SessionStore _sessionStore;
 
@@ -116,6 +118,24 @@ public sealed class MainForm : Form
         _tabs.MouseDown += Tabs_MouseDown;
         _tabs.TabPages.Add(_plusTab);
         Controls.Add(_tabs);
+
+        // Self-update (U13): one tiny plus-sized button at the right
+        // end of the tab strip. Click saves the session, starts the
+        // detached updater copy, and closes; the helper pulls,
+        // rebuilds, swaps only on success, and relaunches either way.
+        _updateButton.Text = "U";
+        _updateButton.FlatStyle = FlatStyle.Flat;
+        _updateButton.BackColor = TerminalControl.WashColor;
+        _updateButton.ForeColor = Color.White;
+        _updateButton.FlatAppearance.BorderColor = Color.FromArgb(150, 150, 150);
+        _updateButton.TabStop = false;
+        _updateToolTip.SetToolTip(_updateButton,
+            "Update: git pull, rebuild, restart. Tabs and logs are kept.");
+        _updateButton.Click += (s, e) => StartSelfUpdate();
+        Controls.Add(_updateButton);
+        _updateButton.BringToFront();
+        Resize += (s, e) => PlaceUpdateButton();
+        _tabs.HandleCreated += (s, e) => PlaceUpdateButton();
 
         KeyDown += MainForm_KeyDown;
 
@@ -166,6 +186,7 @@ public sealed class MainForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        PlaceUpdateButton();
         // Per-window property store, once, on first Show. Runs here
         // (not OnHandleCreated) because the shell only persists the
         // store for a shown window, and the verifying read-back is
@@ -343,6 +364,41 @@ public sealed class MainForm : Form
             });
         }
         _sessionStore.Save(data);
+    }
+
+    private void PlaceUpdateButton()
+    {
+        int width = 36;
+        int height = 24;
+        try
+        {
+            int plus = _tabs.TabPages.IndexOf(_plusTab);
+            if (_tabs.IsHandleCreated && plus >= 0)
+            {
+                Rectangle rect = _tabs.GetTabRect(plus);
+                if (rect.Width > 0) width = rect.Width;
+                if (rect.Height > 0) height = rect.Height;
+            }
+        }
+        catch { }
+        _updateButton.Size = new Size(width, height);
+        _updateButton.Location = new Point(Math.Max(0, ClientSize.Width - width - 2), 2);
+        _updateButton.BringToFront();
+    }
+
+    private void StartSelfUpdate()
+    {
+        SaveSession();
+        _updateButton.Enabled = false;
+        if (!SelfUpdate.TryStartHelper(out string error))
+        {
+            _updateButton.Enabled = true;
+            MessageBox.Show("Could not start the updater, terminal left open: " + error,
+                "Less Retarded Powershell",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        Close();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

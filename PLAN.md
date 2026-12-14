@@ -1040,3 +1040,24 @@ not retarded.
   terminal PID 12176 and UnrealEditor PID 23664 left running, no GUI
   launched. NOT LIVE YET: when Penny closes the terminal, swap
   .new.exe over .exe in publish, then relaunch.
+
+  U13 Dec 14, 2026 ~03:41 EST: self-update button. Penny asked for
+  a small tiny button, same size as the plus by the tabs, that does
+  a git pull in the appropriate location, shuts itself down, and
+  restarts itself instead of close, WezTerm, pull, run. The exe is
+  NOT in git (publish/ ignored), so pull alone is not an update.
+  Tiny U button at the right end of the tab strip, sized from the
+  plus tab, tooltip "Update: git pull, rebuild, restart. Tabs and
+  logs are kept." Click saves session first, copies the current exe
+  to a detached helper under the app dir, closes. Helper waits up
+  to 60 seconds for the exact old PID, runs absolute git pull
+  --ff-only in C:\Users\llm_development\less-retarded-powershell,
+  publishes with absolute dotnet to a fresh temp folder, swaps the
+  canonical exe only after a verified successful build (previous
+  exe kept as backup), and relaunches. Any failure preserves and
+  relaunches the old canonical when not already running; timeout
+  leaves the running terminal alone with no duplicate. Never reset,
+  stash, or delete, so dirty files only fail safe. Verbose dated
+  update log under app logs, no console windows, tab restore and
+  per-tab logs untouched. First update still needs one manual
+  close/swap because the running version has no button.

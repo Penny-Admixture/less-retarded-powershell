@@ -29,6 +29,13 @@ internal static class Program
             // must still open.
         }
 
+        // Self-update helper (U13): a copied exe, no UI, no identity.
+        foreach (string arg in args)
+        {
+            if (arg == "--self-update")
+                return SelfUpdate.RunFromArgs(args);
+        }
+
         // Taskbar identity (U8), step 1: the process AppUserModelID,
         // set before any window exists, so the taskbar never sees a
         // window without an identity. Logs to identity.log.
