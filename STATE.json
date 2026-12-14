@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U15 folder picker CD button 11/11 pushed; click U to go live",
+  "current_unit": "U16 dead tab restart, rename dialog, duplicate numbering 21/21; click U to go live",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -26,7 +26,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-14T03:55:00-05:00",
+  "last_updated": "2026-12-14T06:52:00-05:00",
   "local_commit": "142c070",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -337,6 +337,14 @@
       "verified": "VM and PC builds 0 warnings 0 errors. FolderTest PC 11/11 real pwsh spaces/apostrophe/brackets/dollar, busy and partial-line refusal, DirectoryChanged, Ctrl+A. Native dialog not opened in test. Running terminal left alone.",
       "commit": "d027ddd",
       "push": "d027ddd1dcc29bf29a6a168b5b1cdcd180b3722b"
+    },
+    {
+      "id": "U16",
+      "name": "dead tab restart, rename dialog layout, duplicate numbering (Penny Dec 14 2026)",
+      "status": "done_verified_click_U",
+      "verified": "VM builds 0 warnings 0 errors. PC DeadTabTest 21/21 real pwsh hidden: no auto loop, Enter and Ctrl+Shift+C restart same directory, scrollback/history/log kept, dialog controls fully inside 408x182 client, finn-game (1)/(2) numbering. Running terminal left alone.",
+      "commit": "pending-push",
+      "push": "pending-push"
     }
   ],
   "pwsh_switch": {

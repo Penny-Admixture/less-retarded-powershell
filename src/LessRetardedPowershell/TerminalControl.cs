@@ -156,6 +156,8 @@ public sealed class TerminalControl : Control
     private bool _sessionStarted;
     private bool _exited;
     private int _exitCode;
+    private volatile bool _readerActive;
+    private string? _restartDirectory;
     private bool _firstOutputLogged;
 
     // Input line the user is composing. The shell does NOT edit the
@@ -303,6 +305,9 @@ public sealed class TerminalControl : Control
     public int LineHeight => _lineHeight;
 
     public event EventHandler? ProcessExited;
+
+    /// <summary>Raised after an exited shell is manually restarted.</summary>
+    public event EventHandler? ProcessRestarted;
 
     public TerminalControl()
     {
@@ -485,6 +490,14 @@ public sealed class TerminalControl : Control
             return;
         }
         LogDiag("session-started");
+        StartReaderIfNeeded();
+    }
+
+    private void StartReaderIfNeeded()
+    {
+        if (_readerActive)
+            return;
+        _readerActive = true;
         _readerThread = new Thread(ReaderLoop);
         _readerThread.IsBackground = true;
         _readerThread.Start();
@@ -517,6 +530,7 @@ public sealed class TerminalControl : Control
                     if (IsDisposed || !IsHandleCreated)
                     {
                         LogDiag("reader-abort disposed-or-no-handle");
+                        _readerActive = false;
                         return;
                     }
                     try
@@ -526,6 +540,7 @@ public sealed class TerminalControl : Control
                     catch (Exception ex)
                     {
                         LogDiag("reader-begininvoke-failed: " + ex.Message);
+                        _readerActive = false;
                         return;
                     }
                 }
@@ -547,6 +562,10 @@ public sealed class TerminalControl : Control
             break;
         }
         LogDiag("reader-exiting");
+        // Clear this before the UI hears about the exit. The old
+        // thread may still be unwinding when Enter is pressed, and
+        // restart must know it needs a fresh reader.
+        _readerActive = false;
         if (!IsDisposed && IsHandleCreated)
         {
             try
@@ -560,22 +579,87 @@ public sealed class TerminalControl : Control
         }
     }
 
+    private string? BestRestartDirectory()
+    {
+        // _currentDirectory is parsed from the shell's own prompt,
+        // so it is the last reliably known directory. If it was
+        // deleted, use the tab's starting directory when that still
+        // exists; otherwise null means the app default.
+        if (_currentDirectory.Length > 0 && Directory.Exists(_currentDirectory))
+            return _currentDirectory;
+        if (!string.IsNullOrEmpty(StartingDirectory) && Directory.Exists(StartingDirectory))
+            return StartingDirectory;
+        return null;
+    }
+
+    private static string DirectoryWords(string? directory)
+    {
+        return string.IsNullOrEmpty(directory) ? "the default directory" : directory;
+    }
+
     private void OnProcessExited()
     {
         if (_exited)
             return;
         _exited = true;
         _exitCode = _session.GetExitCode();
-        LogDiag("process-exited code=" + _exitCode);
-        AppendNote("[process exited, code " + _exitCode + "]");
+        _restartDirectory = BestRestartDirectory();
+        _breakPending = false;
+        _breakTimer.Stop();
+        _inputLine.Clear();
+        _inputCursor = 0;
+        _inputActive = false;
+        _atPrompt = false;
+        _echoExpected = string.Empty;
+        _echoMatched = 0;
+        LogDiag("process-exited code=" + _exitCode
+            + " restart-directory=" + DirectoryWords(_restartDirectory));
+        AppendNote("[shell exited, code " + _exitCode
+            + " (0x" + unchecked((uint)_exitCode).ToString("X8", CultureInfo.InvariantCulture)
+            + "). Press Enter to restart in " + DirectoryWords(_restartDirectory) + ".]");
         ProcessExited?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// U16: manually restart an exited shell in the same tab.
+    /// Scrollback, selection, history, and the per-tab log stay.
+    /// This is only called from Enter or Ctrl+Shift+C on a dead tab,
+    /// never from the exit path, so a shell that dies repeatedly
+    /// cannot auto-respawn in a loop.
+    /// </summary>
+    public bool RestartExitedShell()
+    {
+        if (!_exited)
+            return false;
+        string? directory = _restartDirectory;
+        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+            directory = BestRestartDirectory();
+        _exited = false;
+        if (!RespawnSession(directory))
+        {
+            _exited = true;
+            AppendNote("[shell is still exited. Press Enter to try restarting in "
+                + DirectoryWords(directory) + ".]");
+            return false;
+        }
+        _restartDirectory = null;
+        AppendNote("[shell restarting in " + DirectoryWords(directory) + "]");
+        ProcessRestarted?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
     private void AppendNote(string text)
     {
+        // Notes own whole lines. LineFeed alone keeps the column,
+        // which indented the restarted shell's prompt so far that
+        // DetectPrompt could not recognise it.
+        if (_cursorCol > 0)
+            LineFeed();
+        _cursorCol = 0;
         foreach (char c in text)
             PutChar(c);
         LineFeed();
+        _cursorCol = 0;
         AfterOutputChanged();
     }
 
@@ -1164,7 +1248,7 @@ public sealed class TerminalControl : Control
         error = string.Empty;
         if (_exited)
         {
-            error = "This tab's shell has exited.";
+            error = "This tab's shell has exited. Press Enter in the tab to restart it.";
             return false;
         }
         if (!_atPrompt)
@@ -1317,7 +1401,10 @@ public sealed class TerminalControl : Control
     private void DoBreak()
     {
         if (_exited)
+        {
+            RestartExitedShell();
             return;
+        }
         PipeBreakResult result = _session.Break();
         if (result == PipeBreakResult.CtrlCEventSent)
         {
@@ -1346,17 +1433,21 @@ public sealed class TerminalControl : Control
         RespawnSession();
     }
 
-    private void RespawnSession()
+    private bool RespawnSession(string? directory = null)
     {
+        // Break restarts also keep the last prompt directory when
+        // it is known, instead of silently returning to the tab's
+        // original directory.
+        directory ??= BestRestartDirectory();
         try
         {
-            _session.Respawn();
+            _session.Respawn(directory, replaceWorkingDirectory: true);
         }
         catch (Exception ex)
         {
             LogDiag("respawn-failed: " + ex.Message);
             AppendNote("[shell restart failed: " + ex.Message + "]");
-            return;
+            return false;
         }
         _inputLine.Clear();
         _inputCursor = 0;
@@ -1364,7 +1455,12 @@ public sealed class TerminalControl : Control
         _atPrompt = false;
         _echoExpected = string.Empty;
         _echoMatched = 0;
-        LogDiag("session-respawned generation=" + _session.Generation);
+        _breakPending = false;
+        _breakTimer.Stop();
+        StartReaderIfNeeded();
+        LogDiag("session-respawned generation=" + _session.Generation
+            + " directory=" + DirectoryWords(directory));
+        return true;
     }
 
     private void AfterOutputChanged()
@@ -2470,7 +2566,7 @@ public sealed class TerminalControl : Control
             // Paste and Select All. Right-click itself never pastes.
             var paste = new ToolStripMenuItem("Paste");
             paste.ForeColor = Color.White;
-            paste.Enabled = Clipboard.ContainsText();
+            paste.Enabled = !_exited && Clipboard.ContainsText();
             paste.Click += (s, e) => PasteFromClipboard();
             _menu.Items.Add(paste);
         }
@@ -2555,6 +2651,31 @@ public sealed class TerminalControl : Control
         }
         if (e.Control || e.Alt)
             return;
+        if (_exited)
+        {
+            // A dead tab is readable and copyable, not an input
+            // corpse. Enter restarts; paging still works; editing
+            // keys do not buffer commands for a shell that is gone.
+            if (e.KeyCode == Keys.Return)
+                RestartExitedShell();
+            else if (e.KeyCode == Keys.PageUp)
+            {
+                _scrollOffset = Math.Max(0, _scrollOffset - _rows);
+                _followBottom = _scrollOffset >= MaxOffset();
+                UpdateScrollbar();
+                Invalidate();
+            }
+            else if (e.KeyCode == Keys.PageDown)
+            {
+                _scrollOffset = Math.Min(MaxOffset(), _scrollOffset + _rows);
+                _followBottom = _scrollOffset >= MaxOffset();
+                UpdateScrollbar();
+                Invalidate();
+            }
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            return;
+        }
         // Pipe mode: the shell takes every byte literally, so all
         // editing happens in the app's local input line. Nothing here
         // is sent to the shell except the completed line on Enter.
@@ -2646,6 +2767,11 @@ public sealed class TerminalControl : Control
     protected override void OnKeyPress(KeyPressEventArgs e)
     {
         base.OnKeyPress(e);
+        if (_exited)
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.KeyChar >= ' ' && (ModifierKeys & (Keys.Control | Keys.Alt)) == Keys.None)
         {
             InputChar(e.KeyChar);

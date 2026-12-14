@@ -360,9 +360,15 @@ internal sealed class PipeSession : IDisposable
         return PipeBreakResult.Killed;
     }
 
-    /// <summary>Kill the shell if it is still alive, then start fresh.</summary>
-    public void Respawn()
+    /// <summary>
+    /// Kill the shell if it is still alive, then start fresh.
+    /// A non-null workingDirectory replaces the stored starting
+    /// directory; TerminalControl passes the last prompt directory.
+    /// </summary>
+    public void Respawn(string? workingDirectory = null, bool replaceWorkingDirectory = false)
     {
+        if (replaceWorkingDirectory)
+            _workingDirectory = workingDirectory;
         // Bump the generation BEFORE tearing the old stream down: the
         // reader thread wakes on the disposed stream and must see the
         // new generation, or it would conclude the process exited.

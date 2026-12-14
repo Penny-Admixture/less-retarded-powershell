@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -323,6 +324,11 @@ public sealed class MainForm : Form
             if (!IsDisposed)
                 page.Text = SessionStore.StripExitedSuffix(page.Text) + " (exited)";
         };
+        term.ProcessRestarted += (s, e) =>
+        {
+            if (!IsDisposed)
+                page.Text = SessionStore.StripExitedSuffix(page.Text);
+        };
         term.DirectoryChanged += (s, e) => SaveSession();
         page.Controls.Add(term);
         // Insert before the "+" tab, which always stays last.
@@ -482,14 +488,51 @@ public sealed class MainForm : Form
         }
     }
 
+    /// <summary>
+    /// U16 duplicate title: finn-game becomes finn-game (1), then
+    /// finn-game (2), using the lowest unused number. A trailing
+    /// " (exited)" never becomes part of the name, and duplicating
+    /// finn-game (1) continues the same family instead of making
+    /// finn-game (1) (1).
+    /// </summary>
+    internal static string NextDuplicateTitle(string sourceTitle, IEnumerable<string> existingTitles)
+    {
+        string root = SessionStore.StripExitedSuffix(sourceTitle).Trim();
+        if (root.Length == 0)
+            root = "PowerShell";
+        int open = root.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open > 0 && root.EndsWith(")", StringComparison.Ordinal)
+            && int.TryParse(root.Substring(open + 2, root.Length - open - 3), out int parsed)
+            && parsed > 0)
+        {
+            root = root.Substring(0, open).TrimEnd();
+        }
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string title in existingTitles)
+            used.Add(SessionStore.StripExitedSuffix(title).Trim());
+        for (int n = 1; ; n++)
+        {
+            string candidate = root + " (" + n + ")";
+            if (!used.Contains(candidate))
+                return candidate;
+        }
+    }
+
     private void DuplicateTab(TabPage source)
     {
-        // Same directory, fresh session, default title.
+        // Same directory and shared history, fresh session,
+        // numbered copy of the source title.
         TerminalControl? term = TabTerminal(source);
         string? dir = term != null ? term.CurrentDirectory : null;
         if (string.IsNullOrEmpty(dir))
             dir = term != null ? term.StartingDirectory : null;
-        NewTab(dir, "PowerShell");
+        var titles = new List<string>();
+        foreach (TabPage page in _tabs.TabPages)
+        {
+            if (page != _plusTab)
+                titles.Add(page.Text);
+        }
+        NewTab(dir, NextDuplicateTitle(source.Text, titles));
     }
 
     private void CloseTab(TabPage page)
@@ -768,44 +811,82 @@ internal sealed class RenameDialog : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ShowInTaskbar = false;
-        Size = new Size(360, 140);
         BackColor = TerminalControl.WashColor;
         ForeColor = Color.White;
+
+        // U16: no fixed outer Size. At Penny's DPI the title bar
+        // ate most of the old 140 px and clipped the text box and
+        // buttons. The layout owns the client area and the form
+        // grows around the real scaled controls.
+        AutoScaleMode = AutoScaleMode.Font;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         var label = new Label
         {
             Text = "Tab name:",
             AutoSize = true,
-            Location = new Point(12, 14),
             ForeColor = Color.White,
-            BackColor = TerminalControl.WashColor
+            BackColor = TerminalControl.WashColor,
+            Margin = new Padding(0, 0, 0, 6)
         };
         _textBox = new TextBox
         {
             Text = currentTitle,
-            Location = new Point(12, 34),
-            Width = 320
+            Width = 380,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            Margin = new Padding(0, 0, 0, 12)
         };
         _textBox.SelectAll();
         var ok = new Button
         {
             Text = "OK",
             DialogResult = DialogResult.OK,
-            Location = new Point(176, 72),
-            Width = 75
+            AutoSize = true,
+            MinimumSize = new Size(84, 32),
+            Margin = new Padding(8, 0, 0, 0)
         };
         var cancel = new Button
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(257, 72),
-            Width = 75
+            AutoSize = true,
+            MinimumSize = new Size(84, 32),
+            Margin = new Padding(8, 0, 0, 0)
         };
         AcceptButton = ok;
         CancelButton = cancel;
-        Controls.Add(label);
-        Controls.Add(_textBox);
-        Controls.Add(ok);
-        Controls.Add(cancel);
+
+        var buttons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+        buttons.Controls.Add(ok);
+        buttons.Controls.Add(cancel);
+
+        var layout = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 3,
+            Padding = new Padding(14),
+            Margin = new Padding(0),
+            BackColor = TerminalControl.WashColor
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(label, 0, 0);
+        layout.Controls.Add(_textBox, 0, 1);
+        layout.Controls.Add(buttons, 0, 2);
+        Controls.Add(layout);
     }
 }

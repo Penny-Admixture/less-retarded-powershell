@@ -1093,3 +1093,25 @@ not retarded.
   11/11 on PC with real pwsh in a spaces/apostrophe/brackets/dollar
   folder. Code d027ddd pushed and remote verified. Click U to go
   live. Record test/FolderTest/PC-RUN-U15-20261214.md.
+
+  U16 Dec 14, 2026 ~06:43 EST: dead tab restart, rename dialog,
+  duplicate numbering. Penny's finn-game shell returned to a prompt
+  after GAME-LAUNCHED, then died -1073741510 (0xC000013A,
+  STATUS_CONTROL_C_EXIT) when the game/editor was closed. That code
+  proves a console control exit, not a hang. PipeSession gives pwsh
+  a hidden CREATE_NEW_CONSOLE console; cmd run.bat inherits it and
+  starts UnrealEditor -log, so a descendant/log-console shutdown
+  delivering the event to the shared console is the likely source,
+  but the exact sender is not proven. The terminal bug was proven:
+  _exited blocked input and no restart path existed. Now the note
+  names the code and directory; Enter or Ctrl+Shift+C manually
+  restarts the same tab in the last prompt directory, with starting
+  or default fallback; scrollback, history, selection, and log stay;
+  a fresh reader starts; tab (exited) suffix clears; no automatic
+  respawn loop. Notes own whole lines so the new prompt starts at
+  column zero. Rename dialog uses autosized layout instead of a
+  fixed outer size eaten by the DPI-scaled title bar. Duplicate
+  finn-game becomes finn-game (1), then (2), lowest unused,
+  (exited) stripped, directory and shared history preserved.
+  DeadTabTest 21/21 on PC, real pwsh hidden. Click U to go live.
+  Record test/DeadTabTest/PC-RUN-U16-20261214.md.
