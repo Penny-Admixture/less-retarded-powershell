@@ -1055,6 +1055,13 @@ public sealed class TerminalControl : Control
         _inputLine.Insert(_inputCursor, c);
         EchoCharAtCursor(c);
         _inputCursor++;
+        // U14: the cells were always echoed locally, but nothing
+        // invalidated the paint, so typed characters stayed
+        // invisible until Enter or some other refresh. Typing also
+        // returns the view to the prompt and drops any selection.
+        _hasSelection = false;
+        _followBottom = true;
+        AfterOutputChanged();
     }
 
     private void EchoBufferedInput()
@@ -2206,7 +2213,12 @@ public sealed class TerminalControl : Control
         {
             return;
         }
-        if (text.Length == 0)
+        PasteText(text);
+    }
+
+    private void PasteText(string text)
+    {
+        if (_exited || text.Length == 0)
             return;
         // Normalise line breaks, then walk the lines. A line followed
         // by a break is submitted (echoed locally first, then sent);
@@ -2445,7 +2457,7 @@ public sealed class TerminalControl : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Control && e.KeyCode == Keys.C)
+        if (e.Control && !e.Shift && e.KeyCode == Keys.C)
         {
             // Ctrl+C is COPY, always (Penny, Dec 12 2026). Break moved
             // to Ctrl+Shift+C / Alt+C. She copies more than she breaks.

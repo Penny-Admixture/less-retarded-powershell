@@ -1071,3 +1071,13 @@ not retarded.
   exact temp match, includes U11+U12+U13. Canonical unchanged.
   No GUI launched or killed; tasklist at staging showed terminal
   and UnrealEditor not running. NOT LIVE: one manual swap first.
+
+  U14 Dec 14, 2026 ~03:48 EST: typing invisibility. Root cause was
+  not the pipe: local line editing and echo already existed, but
+  InputChar wrote cells without invalidating the paint, so typed
+  characters stayed invisible until Enter or another refresh.
+  InputChar now drops selection, follows the prompt, and refreshes
+  immediately. Ctrl+Shift+C break also made reachable (Ctrl+C copy
+  check no longer swallows Shift). PasteText split from clipboard
+  for testing. Type-ahead while a command runs stays buffered and
+  echoes at the next prompt, so output cannot corrupt it.
