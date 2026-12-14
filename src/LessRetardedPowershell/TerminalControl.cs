@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -30,6 +31,10 @@ public sealed class TerminalControl : Control
         public Color Fore;
         public Color Back;
         public bool Bold;
+        // U18: -1 is the solid Fore color; 0..14 select a
+        // cell-local glyph pattern. Fore stays a representative
+        // bright color for cursor fallback and diagnostics.
+        public int Pattern = -1;
     }
 
     private sealed class Line
@@ -208,51 +213,84 @@ public sealed class TerminalControl : Control
     private List<CompletionEntry> _completionMatches = new List<CompletionEntry>();
     private int _completionIndex = -1;
 
-    // Rainbow prompt (U7-5): each new prompt gets the next color in a
-    // fixed 7-step bright saturated rainbow sequence, wrapping. The
-    // prompt span ("PS <path>> ") starts a colored command
-    // block; U17 gives locally typed text and default-colored
-    // output that same color, with no syntax highlighting. The
-    // index advances when
-    // DetectPrompt finds a prompt where there was none (transition,
-    // or a new prompt document row) — never on every AppendText at
-    // the same prompt. Blue is the dimmest of the set on a dark wash;
-    // brighten it on Penny's word if she finds it hard to read.
-    // U17: #FF00FF was nominally fuchsia but read as barely
-    // visible deep purple to Penny. #FF7EB6 adds a substantial
-    // green channel: relative luminance 0.3956 instead of 0.2848,
-    // and 8.21:1 instead of 6.17:1 contrast on the wash.
+    // Command-block cycle (U7-5, U11, U17, U18). Seven solid
+    // colors come first, in the exact order Penny sees them, then
+    // fifteen patterned glyph styles, then the cycle repeats: 22
+    // prompts before a repeat. U18 replaces cyan #00FFFF, which
+    // Penny saw as gray, with periwinkle #8FA8FF. It has 8.48:1
+    // contrast on the #0A0E14 wash versus pure blue at 2.25:1, so
+    // lightness alone separates those neighboring steps. Her eyes
+    // remain the final test. Green #00FF00, which she loves, and
+    // bright pink #FF7EB6 are untouched.
     private static readonly Color[] RainbowColors = new Color[]
     {
-        Color.FromArgb(255, 0, 0),     // red #FF0000
-        Color.FromArgb(255, 128, 0),   // orange #FF8000
         Color.FromArgb(255, 255, 0),   // yellow #FFFF00
         Color.FromArgb(0, 255, 0),     // green #00FF00
-        Color.FromArgb(0, 255, 255),   // cyan #00FFFF
+        Color.FromArgb(143, 168, 255), // periwinkle #8FA8FF
         Color.FromArgb(0, 0, 255),     // blue #0000FF
         Color.FromArgb(255, 126, 182), // bright pink #FF7EB6
+        Color.FromArgb(255, 0, 0),     // red #FF0000
+        Color.FromArgb(255, 128, 0),   // orange #FF8000
     };
 
-    // U11 (Penny, Dec 13 2026): start at bright yellow, not red.
-    // Red on black is hard for her to see with her color blindness.
-    // The palette and order are unchanged; this index is the color
-    // before the first prompt, so the first advance lands on yellow
-    // (index 2). The cycle still reaches red later.
-    private int _rainbowIndex = 1;
+    // Pattern order deliberately interleaves geometry, so
+    // neighboring prompts differ by shape and lightness, not hue
+    // alone. Ingredients are all bright on the dark wash. Bands
+    // are wider than Penny's speculative two pixels where actual
+    // 12-point glyph stems need the help.
+    private static readonly string[] PatternNames = new string[]
+    {
+        "candy diagonal pink and white",
+        "horizontal orange and white stripes",
+        "3x3 checker green and white",
+        "top and bottom white and pink split",
+        "reverse diagonal green and white",
+        "vertical periwinkle and white stripes",
+        "3x3 all over the map",
+        "left and right green and white split",
+        "pink dots on white",
+        "top to bottom white to pink gradient",
+        "3x3 inverted checker yellow and periwinkle",
+        "white crosshatch on green",
+        "left to right yellow to green gradient",
+        "3x3 center jewel",
+        "yellow border and pink core",
+    };
 
-    // U17 command-block color. Null before the first prompt and
-    // after a shell exit or restart, so startup and other
-    // unattached text use DefaultFore. A detected prompt sets this
-    // to its rainbow color. It deliberately stays set through
-    // submit, wrapping, multiline output, blank Enter, and cls;
-    // output in a chunk therefore keeps the submitting prompt's
-    // color, then DetectPrompt recolors the next prompt span and
-    // starts the next block. Explicit SGR foreground colors still
-    // win in EffectiveFore. This is per-control state, so tabs and
-    // sessions cannot bleed colors into one another. Cells carry
-    // their final color into scrollback; selection and logs read
-    // characters only, so no color codes enter plain text.
+    private static readonly Color[] PatternRepresentatives = new Color[]
+    {
+        Color.FromArgb(255, 126, 182), Color.FromArgb(255, 159, 28),
+        Color.FromArgb(0, 230, 118), Color.FromArgb(255, 126, 182),
+        Color.FromArgb(0, 230, 118), Color.FromArgb(143, 168, 255),
+        Color.FromArgb(255, 209, 102), Color.FromArgb(0, 230, 118),
+        Color.White, Color.FromArgb(255, 174, 204),
+        Color.FromArgb(255, 230, 0), Color.FromArgb(0, 230, 118),
+        Color.FromArgb(195, 245, 132), Color.FromArgb(255, 126, 182),
+        Color.FromArgb(255, 230, 0),
+    };
+
+    private int _cycleIndex = -1;
+
+    // U17/U18 command-block style. Null fore before the first
+    // prompt and after a shell exit or restart, so startup and
+    // other unattached text use DefaultFore. A detected prompt
+    // sets the solid color or pattern. It deliberately stays set
+    // through submit, wrapping, multiline output, blank Enter,
+    // and cls; output in a chunk therefore keeps the submitting
+    // prompt's style, then DetectPrompt restyles the next prompt
+    // span and starts the next block. Explicit SGR foreground
+    // colors still win. This is per-control state, so tabs cannot
+    // bleed styles into one another. Cells carry their final
+    // style into scrollback; selection and logs read characters
+    // only, so no style codes enter plain text.
     private Color? _blockFore;
+    private int _blockPattern = -1;
+
+    // Patterned glyphs are cached by pattern, character, and cell
+    // size. Repainting scrollback is then bitmap draws, not mask
+    // rebuilding, and cell-local coordinates cannot crawl.
+    private readonly Dictionary<string, Bitmap> _patternGlyphCache =
+        new Dictionary<string, Bitmap>();
 
     // Echo suppression. The shell echoes exactly what was sent (probe
     // proved per-byte echo), so the app strips the exact sent bytes
@@ -637,6 +675,7 @@ public sealed class TerminalControl : Control
         _echoMatched = 0;
         ResetSgr();
         _blockFore = null;
+        _blockPattern = -1;
         LogDiag("process-exited code=" + _exitCode
             + " restart-directory=" + DirectoryWords(_restartDirectory));
         AppendNote("[shell exited, code " + _exitCode
@@ -931,24 +970,35 @@ public sealed class TerminalControl : Control
     }
 
     /// <summary>
-    /// Rainbow prompt: advance to the next color in the fixed sequence,
-    /// recolor this prompt line's prompt-span cells
-    /// (0.._inputStartCol-1), and make it the current command-block
-    /// color. Resetting SGR here stops a program that left an
-    /// explicit color active from coloring the next typed command;
-    /// explicit colors emitted inside the new block still win.
+    /// Advance the fixed 22-step cycle, restyle this prompt span,
+    /// and make it the current command-block style. Resetting SGR
+    /// here stops a program that left an explicit color active
+    /// from coloring the next typed command; explicit colors
+    /// emitted inside the new block still win.
     /// </summary>
     private void AdvanceRainbowPrompt()
     {
-        _rainbowIndex = (_rainbowIndex + 1) % RainbowColors.Length;
-        Color color = RainbowColors[_rainbowIndex];
+        int total = RainbowColors.Length + PatternNames.Length;
+        _cycleIndex = (_cycleIndex + 1) % total;
         ResetSgr();
-        _blockFore = color;
+        if (_cycleIndex < RainbowColors.Length)
+        {
+            _blockFore = RainbowColors[_cycleIndex];
+            _blockPattern = -1;
+        }
+        else
+        {
+            _blockPattern = _cycleIndex - RainbowColors.Length;
+            _blockFore = PatternRepresentatives[_blockPattern];
+        }
         if (_cursorRow < 0 || _cursorRow >= _screen.Count)
             return;
         Line line = _screen[_cursorRow];
         for (int i = 0; i < _inputStartCol && i < line.Cells.Count; i++)
-            line.Cells[i].Fore = color;
+        {
+            line.Cells[i].Fore = _blockFore.Value;
+            line.Cells[i].Pattern = _blockPattern;
+        }
     }
 
     /// <summary>
@@ -1488,6 +1538,7 @@ public sealed class TerminalControl : Control
         _breakTimer.Stop();
         ResetSgr();
         _blockFore = null;
+        _blockPattern = -1;
         StartReaderIfNeeded();
         LogDiag("session-respawned generation=" + _session.Generation
             + " directory=" + DirectoryWords(directory));
@@ -1901,6 +1952,13 @@ public sealed class TerminalControl : Control
         return Palette[_fgIndex];
     }
 
+    private int EffectivePattern()
+    {
+        // An explicit ANSI foreground is always solid. Resetting
+        // SGR clears both fields and returns to the block pattern.
+        return _fgRgb.HasValue || _fgIndex >= 0 ? -1 : _blockPattern;
+    }
+
     private Color EffectiveBack()
     {
         if (_bgRgb.HasValue)
@@ -1925,6 +1983,7 @@ public sealed class TerminalControl : Control
         cell.Fore = EffectiveFore();
         cell.Back = EffectiveBack();
         cell.Bold = _bold;
+        cell.Pattern = EffectivePattern();
         line.Touched = true;
         _cursorCol++;
     }
@@ -2058,6 +2117,7 @@ public sealed class TerminalControl : Control
                 line.Cells[i].Ch = ' ';
                 line.Cells[i].Fore = EffectiveFore();
                 line.Cells[i].Back = EffectiveBack();
+                line.Cells[i].Pattern = EffectivePattern();
             }
         }
     }
@@ -2089,7 +2149,7 @@ public sealed class TerminalControl : Control
         while (line.Cells.Count < _cursorCol)
             line.Cells.Add(new Cell { Fore = DefaultFore, Back = WashColor });
         for (int i = 0; i < count && line.Cells.Count < _cols; i++)
-            line.Cells.Insert(_cursorCol, new Cell { Fore = EffectiveFore(), Back = EffectiveBack() });
+            line.Cells.Insert(_cursorCol, new Cell { Fore = EffectiveFore(), Back = EffectiveBack(), Pattern = EffectivePattern() });
     }
 
     // ---------- painting ----------
@@ -2125,8 +2185,12 @@ public sealed class TerminalControl : Control
             {
                 int y = (cursorDocRow - _scrollOffset) * _lineHeight;
                 int x = _cursorCol * _charWidth;
-                using (Brush b = new SolidBrush(EffectiveFore()))
-                    g.FillRectangle(b, x, y, _charWidth, _lineHeight);
+                int cursorPattern = EffectivePattern();
+                if (cursorPattern >= 0)
+                    g.DrawImageUnscaled(GetPatternGlyph(cursorPattern, '\0'), x, y);
+                else
+                    using (Brush b = new SolidBrush(EffectiveFore()))
+                        g.FillRectangle(b, x, y, _charWidth, _lineHeight);
                 Line line = _screen[_cursorRow];
                 char ch = _cursorCol < line.Cells.Count ? line.Cells[_cursorCol].Ch : ' ';
                 TextRenderer.DrawText(g, ch.ToString(), _font,
@@ -2136,23 +2200,174 @@ public sealed class TerminalControl : Control
         }
     }
 
+    private static readonly Color[] PatternMapColors = new Color[]
+    {
+        Color.FromArgb(255, 230, 0), Color.White, Color.FromArgb(255, 126, 182),
+        Color.FromArgb(143, 168, 255), Color.FromArgb(0, 230, 118), Color.FromArgb(255, 159, 28),
+        Color.White, Color.FromArgb(255, 126, 182), Color.FromArgb(195, 245, 132),
+    };
+
+    private static Color Blend(Color a, Color b, double t)
+    {
+        t = Math.Max(0, Math.Min(1, t));
+        return Color.FromArgb(
+            (int)Math.Round(a.R + (b.R - a.R) * t),
+            (int)Math.Round(a.G + (b.G - a.G) * t),
+            (int)Math.Round(a.B + (b.B - a.B) * t));
+    }
+
+    private static int PositiveMod(int value, int modulus)
+    {
+        int result = value % modulus;
+        return result < 0 ? result + modulus : result;
+    }
+
+    // All coordinates are local to one glyph cell. That is the
+    // point: a 3x3 preset really subdivides each glyph-sized
+    // rectangle, stripes restart predictably, and scrolling or
+    // repainting can never make a pattern crawl.
+    private static Color PatternColor(int pattern, int x, int y, int w, int h)
+    {
+        Color white = Color.White;
+        Color pink = Color.FromArgb(255, 126, 182);
+        Color green = Color.FromArgb(0, 230, 118);
+        Color yellow = Color.FromArgb(255, 230, 0);
+        Color orange = Color.FromArgb(255, 159, 28);
+        Color periwinkle = Color.FromArgb(143, 168, 255);
+        int bx = Math.Min(2, x * 3 / Math.Max(1, w));
+        int by = Math.Min(2, y * 3 / Math.Max(1, h));
+        switch (pattern)
+        {
+            case 0: return ((x + y) / 4) % 2 == 0 ? pink : white;
+            case 1: return (y / 4) % 2 == 0 ? orange : white;
+            case 2: return (bx + by) % 2 == 0 ? green : white;
+            case 3: return y < h / 2 ? white : pink;
+            case 4: return PositiveMod(x - y, 8) < 4 ? green : white;
+            case 5: return (x / 3) % 2 == 0 ? periwinkle : white;
+            case 6: return PatternMapColors[by * 3 + bx];
+            case 7: return x < w / 2 ? green : white;
+            case 8:
+                double radius = Math.Max(2.4, w * 0.30);
+                for (int cy = 0; cy < 2; cy++)
+                    for (int cx = 0; cx < 2; cx++)
+                    {
+                        double dx = x - (cx == 0 ? w * 0.25 : w * 0.75);
+                        double dy = y - (cy == 0 ? h * 0.25 : h * 0.75);
+                        if (dx * dx + dy * dy <= radius * radius)
+                            return pink;
+                    }
+                return white;
+            case 9: return Blend(white, pink, h <= 1 ? 0 : (double)y / (h - 1));
+            case 10: return (bx + by) % 2 == 0 ? periwinkle : yellow;
+            case 11:
+                return PositiveMod(x + y, 7) < 2 || PositiveMod(x - y, 7) < 2
+                    ? white : green;
+            case 12: return Blend(yellow, green, w <= 1 ? 0 : (double)x / (w - 1));
+            case 13:
+                if (bx == 1 && by == 1) return pink;
+                if (bx != 1 && by != 1) return yellow;
+                return white;
+            default:
+                return x < 2 || x >= w - 2 || y < 2 || y >= h - 2 ? yellow : pink;
+        }
+    }
+
+    // TextRenderer only accepts a solid color, so render white on
+    // black once, use the brightest channel as glyph alpha, and
+    // composite the preset through that mask. Character zero is
+    // the full-cell cursor tile. Cached bitmaps make ordinary
+    // repainting a draw, not repeated text rasterization.
+    private Bitmap GetPatternGlyph(int pattern, char ch)
+    {
+        int w = Math.Max(1, _charWidth);
+        int h = Math.Max(1, _lineHeight);
+        string key = pattern + ":" + (int)ch + ":" + w + "x" + h;
+        if (_patternGlyphCache.TryGetValue(key, out Bitmap? cached))
+            return cached;
+
+        byte[] alpha = new byte[w * h];
+        if (ch == '\0')
+        {
+            for (int i = 0; i < alpha.Length; i++) alpha[i] = 255;
+        }
+        else
+        {
+            using var mask = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (Graphics mg = Graphics.FromImage(mask))
+            {
+                mg.Clear(Color.Black);
+                TextRenderer.DrawText(mg, ch.ToString(), _font, new Point(0, 0),
+                    Color.White, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            }
+            BitmapData data = mask.LockBits(new Rectangle(0, 0, w, h),
+                ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                byte[] bytes = new byte[Math.Abs(data.Stride) * h];
+                Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * Math.Abs(data.Stride) + x * 4;
+                        alpha[y * w + x] = Math.Max(bytes[i],
+                            Math.Max(bytes[i + 1], bytes[i + 2]));
+                    }
+            }
+            finally { mask.UnlockBits(data); }
+        }
+
+        var result = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        BitmapData outData = result.LockBits(new Rectangle(0, 0, w, h),
+            ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            byte[] bytes = new byte[Math.Abs(outData.Stride) * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = PatternColor(pattern, x, y, w, h);
+                    int i = y * Math.Abs(outData.Stride) + x * 4;
+                    bytes[i] = c.B;
+                    bytes[i + 1] = c.G;
+                    bytes[i + 2] = c.R;
+                    bytes[i + 3] = alpha[y * w + x];
+                }
+            Marshal.Copy(bytes, 0, outData.Scan0, bytes.Length);
+        }
+        finally { result.UnlockBits(outData); }
+        _patternGlyphCache[key] = result;
+        return result;
+    }
+
     private void DrawLine(Graphics g, Line line, int y, int docRow)
     {
-        // Group consecutive cells with the same colors into runs.
+        // Group consecutive solid cells into runs. Patterned
+        // cells draw individually from the glyph cache because
+        // each glyph-sized rectangle owns its pattern.
         int col = 0;
         while (col < line.Cells.Count && col < _cols)
         {
             Cell first = line.Cells[col];
+            int x = col * _charWidth;
+            if (first.Pattern >= 0)
+            {
+                if (first.Back != WashColor && first.Back != DefaultBack)
+                    using (Brush b = new SolidBrush(first.Back))
+                        g.FillRectangle(b, x, y, _charWidth, _lineHeight);
+                if (first.Ch != ' ')
+                    g.DrawImageUnscaled(GetPatternGlyph(first.Pattern, first.Ch), x, y);
+                col++;
+                continue;
+            }
             int runEnd = col + 1;
             while (runEnd < line.Cells.Count && runEnd < _cols)
             {
                 Cell next = line.Cells[runEnd];
-                if (next.Fore != first.Fore || next.Back != first.Back)
+                if (next.Pattern >= 0 || next.Fore != first.Fore || next.Back != first.Back)
                     break;
                 runEnd++;
             }
             int runWidth = (runEnd - col) * _charWidth;
-            int x = col * _charWidth;
             if (first.Back != WashColor && first.Back != DefaultBack)
             {
                 using (Brush b = new SolidBrush(first.Back))
@@ -2866,6 +3081,9 @@ public sealed class TerminalControl : Control
             catch
             {
             }
+            foreach (Bitmap bitmap in _patternGlyphCache.Values)
+                bitmap.Dispose();
+            _patternGlyphCache.Clear();
             _font.Dispose();
         }
         base.Dispose(disposing);

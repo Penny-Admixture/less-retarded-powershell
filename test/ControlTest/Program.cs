@@ -38,19 +38,21 @@ internal static class Program
     private const uint SemFailCriticalErrors = 0x0001;
     private const uint SemNoGpfaultErrorBox = 0x8000;
 
-    // Rainbow sequence from the first prompt (U11): yellow, green,
-    // cyan, blue, bright pink, red, orange, then wrapping to yellow.
-    // Same palette and cycle as U7-5; only the starting color moved
-    // because red on black is hard for Penny to see.
+    // U18 cycle from the first prompt: seven solids, then fifteen
+    // patterns. This harness sees ten prompts, so the last three
+    // entries are the representative colors of patterns 0..2.
     private static readonly Color[] RainbowExpected = new Color[]
     {
         Color.FromArgb(255, 255, 0),
         Color.FromArgb(0, 255, 0),
-        Color.FromArgb(0, 255, 255),
+        Color.FromArgb(143, 168, 255),
         Color.FromArgb(0, 0, 255),
         Color.FromArgb(255, 126, 182),
         Color.FromArgb(255, 0, 0),
         Color.FromArgb(255, 128, 0),
+        Color.FromArgb(255, 126, 182),
+        Color.FromArgb(255, 159, 28),
+        Color.FromArgb(0, 230, 118),
     };
 
     private static readonly Color DefaultFore = Color.FromArgb(159, 216, 255);
@@ -1169,8 +1171,7 @@ internal static class Program
         }
         // Control #2 prompts, in order: initial prompt, after the cd
         // to the completion dir, then one after each of the 8 echoes.
-        // 10 prompts: yellow, green, cyan, blue, bright pink, red,
-        // orange, yellow (wrap), green, cyan.
+        // 10 prompts: seven solids, then patterns 0..2.
         Check(rows.Count == 10,
             "rainbow: exactly 10 prompt rows on control #2");
         bool sequenceOk = rows.Count == 10;
@@ -1178,12 +1179,12 @@ internal static class Program
         {
             for (int i = 0; i < 10; i++)
             {
-                if (rows[i].Fore.ToArgb() != RainbowExpected[i % 7].ToArgb())
+                if (rows[i].Fore.ToArgb() != RainbowExpected[i].ToArgb())
                     sequenceOk = false;
             }
         }
         Check(sequenceOk,
-            "rainbow: prompt colors start yellow, then green, cyan, blue, bright pink, red, orange, then wrap to yellow");
+            "rainbow: seven solids with periwinkle, then pattern representatives");
         bool allUniform = true;
         foreach (PromptRow row in rows)
         {

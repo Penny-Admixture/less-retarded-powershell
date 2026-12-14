@@ -1131,3 +1131,22 @@ not retarded.
   with no color codes. Striped glyphs were speculative and were
   not implemented. ColorTest 20/20 on PC, real pwsh hidden.
   Click U to go live. Record test/ColorTest/PC-RUN-U17-20261214.md.
+
+  U18 Dec 14, 2026 ~13:33 EST: pattern cycle. Penny clicked U
+  for U17 and called self-update slick; typed text matched the
+  prompt and she loves the green. Cyan looked gray to her, so
+  that step is periwinkle #8FA8FF (8.48:1 on the wash versus
+  pure blue 2.25:1; her eyes are the final test). Seven solids
+  now continue into fifteen cell-local glyph patterns before
+  repeating, 22 prompts total: candy diagonal, horizontal
+  stripes, 3x3 checker, top/bottom split, reverse diagonal,
+  vertical stripes, 3x3 all over the map, left/right split,
+  dots, vertical gradient, inverted checker, crosshatch,
+  horizontal gradient, center jewel, and border/core. Prompt,
+  typed command, default output, and cursor use the block
+  style; explicit ANSI stays solid and reset returns. Cached
+  alpha-mask glyphs keep patterns cell-anchored and repaint
+  fast. Scrollback retains style; copy and logs stay plain.
+  ColorTest 21/21 on PC, real pwsh hidden, 9x19 cells, proof
+  sheet actual size plus 3x inset. Click U to go live. Record
+  test/ColorTest/PC-RUN-U18-20261214.md.

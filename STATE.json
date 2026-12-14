@@ -353,6 +353,14 @@
       "verified": "VM app/ColorTest/ControlTest builds 0 warnings 0 errors. PC ColorTest 20/20 real pwsh hidden: exact palette, sky unattached, typed and multiline output match prompt, explicit ANSI preserved and reset to block, blank Enter, wrapping, pink block, cls, colored scrollback, plain Ctrl+A/log. Running terminal left alone.",
       "commit": "pending-push",
       "push": "pending-push"
+    },
+    {
+      "id": "U18",
+      "name": "22-step solid and pattern command-block cycle (Penny Dec 14 2026)",
+      "status": "done_verified_click_U",
+      "verified": "VM app/ColorTest/ControlTest builds 0 warnings 0 errors. PC ColorTest 21/21 real pwsh hidden, 9x19 cells: 7 solids with periwinkle 8FA8FF, 15 patterns, yellow repeat on prompt 23, typed/multiline/wrapped output, ANSI and reset, cls/scrollback, plain Ctrl+A/log, every pattern at least two visible glyph colors, 5000 cached draws 121 ms, proof sheet actual plus 3x. Running terminal left alone.",
+      "commit": "pending-push",
+      "push": "pending-push"
     }
   ],
   "pwsh_switch": {
