@@ -987,3 +987,19 @@ not retarded.
   ControlTest build both succeeded with 0 warnings and 0 errors;
   sequence check PASS 10/10. PC build and staging follow the push;
   the running terminal is not killed.
+
+  U11 PC STAGING DONE Dec 13, 2026: code pushed as
+  4dd40b92c9d430c7af8efea871f5ce6462f5b939 and verified as the
+  GitHub main head. PC repo fast-forwarded to 4dd40b9. The stock
+  build-publish.bat was not used because it publishes directly
+  into publish while Penny's terminal was running. Instead the PC
+  published to publish-tmp-u11-20261213, ControlTest built on the
+  PC with 0 warnings and 0 errors, and only
+  publish\LessRetardedPowershell.new.exe was staged: 281,831 B,
+  sha256 d297ef5c5d64fab4b7a117671c0bbd830d5631ecae27ffd37dd50cb8183be433,
+  exact match to the fresh temp build. The running canonical exe
+  stayed 281,831 B, sha256
+  83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552.
+  Terminal and UnrealEditor were not killed and no app was
+  launched. NOT LIVE YET: swap pending until Penny closes the
+  terminal, then .new.exe moves over the canonical exe.
