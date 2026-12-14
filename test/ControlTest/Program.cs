@@ -39,7 +39,7 @@ internal static class Program
     private const uint SemNoGpfaultErrorBox = 0x8000;
 
     // Rainbow sequence from the first prompt (U11): yellow, green,
-    // cyan, blue, magenta, red, orange, then wrapping to yellow.
+    // cyan, blue, bright pink, red, orange, then wrapping to yellow.
     // Same palette and cycle as U7-5; only the starting color moved
     // because red on black is hard for Penny to see.
     private static readonly Color[] RainbowExpected = new Color[]
@@ -48,12 +48,12 @@ internal static class Program
         Color.FromArgb(0, 255, 0),
         Color.FromArgb(0, 255, 255),
         Color.FromArgb(0, 0, 255),
-        Color.FromArgb(255, 0, 255),
+        Color.FromArgb(255, 126, 182),
         Color.FromArgb(255, 0, 0),
         Color.FromArgb(255, 128, 0),
     };
 
-    private static readonly Color DefaultFore = Color.FromArgb(204, 204, 204);
+    private static readonly Color DefaultFore = Color.FromArgb(159, 216, 255);
 
     private static Form? _form;
     private static TerminalControl? _control;
@@ -1169,7 +1169,7 @@ internal static class Program
         }
         // Control #2 prompts, in order: initial prompt, after the cd
         // to the completion dir, then one after each of the 8 echoes.
-        // 10 prompts: yellow, green, cyan, blue, magenta, red,
+        // 10 prompts: yellow, green, cyan, blue, bright pink, red,
         // orange, yellow (wrap), green, cyan.
         Check(rows.Count == 10,
             "rainbow: exactly 10 prompt rows on control #2");
@@ -1183,7 +1183,7 @@ internal static class Program
             }
         }
         Check(sequenceOk,
-            "rainbow: prompt colors start yellow, then green, cyan, blue, magenta, red, orange, then wrap to yellow");
+            "rainbow: prompt colors start yellow, then green, cyan, blue, bright pink, red, orange, then wrap to yellow");
         bool allUniform = true;
         foreach (PromptRow row in rows)
         {
@@ -1192,14 +1192,15 @@ internal static class Program
         }
         Check(allUniform,
             "rainbow: every prompt span is one uniform color (whole span, not just the first cell)");
-        bool commandsDefault = false;
+        bool commandsMatchPrompt = false;
         foreach (PromptRow row in rows)
         {
             if (row.HasAfter && row.Text.Contains("echo RAINBOW_1"))
-                commandsDefault = row.AfterFore.ToArgb() == DefaultFore.ToArgb();
+                commandsMatchPrompt = row.AfterFore.ToArgb() == row.Fore.ToArgb()
+                    && row.AfterFore.ToArgb() != DefaultFore.ToArgb();
         }
-        Check(commandsDefault,
-            "rainbow: the command text after the prompt stays the default color (not rainbow)");
+        Check(commandsMatchPrompt,
+            "rainbow: U17 command text matches its prompt block color");
         if (rows.Count >= 2)
         {
             Check(rows[0].Fore.ToArgb() != rows[1].Fore.ToArgb(),

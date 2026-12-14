@@ -51,7 +51,10 @@ public sealed class TerminalControl : Control
         }
     }
 
-    private static readonly Color DefaultFore = Color.FromArgb(204, 204, 204);
+    // U17 (Penny, Dec 14 2026): unattached text is sky blue, not
+    // plain gray. #9FD8FF has 12.65:1 WCAG contrast on the
+    // #0A0E14 wash, slightly above the old gray at 12.04:1.
+    private static readonly Color DefaultFore = Color.FromArgb(159, 216, 255);
     private static readonly Color DefaultBack = Color.Black;
 
     // Ghost look: the wash the text sits on, and the hairline outline.
@@ -206,13 +209,19 @@ public sealed class TerminalControl : Control
     private int _completionIndex = -1;
 
     // Rainbow prompt (U7-5): each new prompt gets the next color in a
-    // fixed 7-step bright saturated rainbow sequence, wrapping. Only
-    // the prompt span ("PS <path>> ") is colored; commands and output
-    // stay default — no syntax highlighting. The index advances when
+    // fixed 7-step bright saturated rainbow sequence, wrapping. The
+    // prompt span ("PS <path>> ") starts a colored command
+    // block; U17 gives locally typed text and default-colored
+    // output that same color, with no syntax highlighting. The
+    // index advances when
     // DetectPrompt finds a prompt where there was none (transition,
     // or a new prompt document row) — never on every AppendText at
     // the same prompt. Blue is the dimmest of the set on a dark wash;
     // brighten it on Penny's word if she finds it hard to read.
+    // U17: #FF00FF was nominally fuchsia but read as barely
+    // visible deep purple to Penny. #FF7EB6 adds a substantial
+    // green channel: relative luminance 0.3956 instead of 0.2848,
+    // and 8.21:1 instead of 6.17:1 contrast on the wash.
     private static readonly Color[] RainbowColors = new Color[]
     {
         Color.FromArgb(255, 0, 0),     // red #FF0000
@@ -221,7 +230,7 @@ public sealed class TerminalControl : Control
         Color.FromArgb(0, 255, 0),     // green #00FF00
         Color.FromArgb(0, 255, 255),   // cyan #00FFFF
         Color.FromArgb(0, 0, 255),     // blue #0000FF
-        Color.FromArgb(255, 0, 255),   // magenta #FF00FF
+        Color.FromArgb(255, 126, 182), // bright pink #FF7EB6
     };
 
     // U11 (Penny, Dec 13 2026): start at bright yellow, not red.
@@ -230,6 +239,20 @@ public sealed class TerminalControl : Control
     // before the first prompt, so the first advance lands on yellow
     // (index 2). The cycle still reaches red later.
     private int _rainbowIndex = 1;
+
+    // U17 command-block color. Null before the first prompt and
+    // after a shell exit or restart, so startup and other
+    // unattached text use DefaultFore. A detected prompt sets this
+    // to its rainbow color. It deliberately stays set through
+    // submit, wrapping, multiline output, blank Enter, and cls;
+    // output in a chunk therefore keeps the submitting prompt's
+    // color, then DetectPrompt recolors the next prompt span and
+    // starts the next block. Explicit SGR foreground colors still
+    // win in EffectiveFore. This is per-control state, so tabs and
+    // sessions cannot bleed colors into one another. Cells carry
+    // their final color into scrollback; selection and logs read
+    // characters only, so no color codes enter plain text.
+    private Color? _blockFore;
 
     // Echo suppression. The shell echoes exactly what was sent (probe
     // proved per-byte echo), so the app strips the exact sent bytes
@@ -612,6 +635,8 @@ public sealed class TerminalControl : Control
         _atPrompt = false;
         _echoExpected = string.Empty;
         _echoMatched = 0;
+        ResetSgr();
+        _blockFore = null;
         LogDiag("process-exited code=" + _exitCode
             + " restart-directory=" + DirectoryWords(_restartDirectory));
         AppendNote("[shell exited, code " + _exitCode
@@ -906,15 +931,19 @@ public sealed class TerminalControl : Control
     }
 
     /// <summary>
-    /// Rainbow prompt: advance to the next color in the fixed sequence
-    /// and recolor this prompt line's prompt-span cells
-    /// (0.._inputStartCol-1). The grid is per-cell, so later typed or
-    /// output chars on the same line are unaffected.
+    /// Rainbow prompt: advance to the next color in the fixed sequence,
+    /// recolor this prompt line's prompt-span cells
+    /// (0.._inputStartCol-1), and make it the current command-block
+    /// color. Resetting SGR here stops a program that left an
+    /// explicit color active from coloring the next typed command;
+    /// explicit colors emitted inside the new block still win.
     /// </summary>
     private void AdvanceRainbowPrompt()
     {
         _rainbowIndex = (_rainbowIndex + 1) % RainbowColors.Length;
         Color color = RainbowColors[_rainbowIndex];
+        ResetSgr();
+        _blockFore = color;
         if (_cursorRow < 0 || _cursorRow >= _screen.Count)
             return;
         Line line = _screen[_cursorRow];
@@ -1457,6 +1486,8 @@ public sealed class TerminalControl : Control
         _echoMatched = 0;
         _breakPending = false;
         _breakTimer.Stop();
+        ResetSgr();
+        _blockFore = null;
         StartReaderIfNeeded();
         LogDiag("session-respawned generation=" + _session.Generation
             + " directory=" + DirectoryWords(directory));
@@ -1864,7 +1895,7 @@ public sealed class TerminalControl : Control
         if (_fgRgb.HasValue)
             return _fgRgb.Value;
         if (_fgIndex < 0)
-            return DefaultFore;
+            return _blockFore ?? DefaultFore;
         if (_bold && _fgIndex < 8)
             return Palette[_fgIndex + 8];
         return Palette[_fgIndex];

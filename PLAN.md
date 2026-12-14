@@ -1115,3 +1115,19 @@ not retarded.
   (exited) stripped, directory and shared history preserved.
   DeadTabTest 21/21 on PC, real pwsh hidden. Click U to go live.
   Record test/DeadTabTest/PC-RUN-U16-20261214.md.
+
+  U17 Dec 14, 2026 ~13:20 EST: command-block colors. Penny found
+  the magenta prompt barely visible and the gray command/output
+  plain. #FF00FF becomes bright pink #FF7EB6 (relative luminance
+  0.3956 versus 0.2848; 8.21:1 versus 6.17:1 on the #0A0E14
+  wash). Unattached default text becomes sky blue #9FD8FF
+  (12.65:1). Each detected prompt starts a per-tab block: locally
+  typed text and default-colored output keep that prompt color
+  through wrapping, multiline output, blank Enter, and cls.
+  Explicit ANSI foreground colors still win, and an ANSI reset
+  returns to the block. A new prompt resets leftover SGR state.
+  Startup, exit, and restart text is sky blue. Cells retain color
+  in scrollback; Ctrl+A, copy, and logs remain characters only,
+  with no color codes. Striped glyphs were speculative and were
+  not implemented. ColorTest 20/20 on PC, real pwsh hidden.
+  Click U to go live. Record test/ColorTest/PC-RUN-U17-20261214.md.

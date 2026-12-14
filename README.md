@@ -42,6 +42,11 @@ of that:
   auto-copy; Ctrl+C copies.
 - **Wheel scrolls.** New output sticks to the bottom unless you have
   scrolled up. PageUp/PageDown scroll the view.
+- **Command-block colors.** Each prompt advances through yellow,
+  green, cyan, blue, bright pink, red, and orange. The typed command
+  and its default-colored output use the prompt color, so each block
+  reads as one unit. Explicit program ANSI colors still win.
+  Unattached text is sky blue. Copy and logs stay plain text.
 - **Shell.** Windows PowerShell 5.1 by default. `pwsh` is a setting, not
   a requirement (later unit).
 
