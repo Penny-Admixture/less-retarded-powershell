@@ -93,6 +93,7 @@ public sealed class MainForm : Form
     private readonly TabControl _tabs = new TabControl();
     private readonly TabPage _plusTab = new TabPage("+");
     private readonly Button _updateButton = new Button();
+    private readonly Button _folderButton = new Button();
     private readonly ToolTip _updateToolTip = new ToolTip();
     private TabPage? _tabMenuTarget;
     private readonly SessionStore _sessionStore;
@@ -134,6 +135,22 @@ public sealed class MainForm : Form
         _updateButton.Click += (s, e) => StartSelfUpdate();
         Controls.Add(_updateButton);
         _updateButton.BringToFront();
+
+        // Folder picker (U15): a second tiny plus-sized button just
+        // left of U. Native Windows folder dialog rooted at This PC,
+        // so drives and the usual Explorer geography are all there;
+        // OK changes the current tab to the picked folder.
+        _folderButton.Text = "CD";
+        _folderButton.FlatStyle = FlatStyle.Flat;
+        _folderButton.BackColor = TerminalControl.WashColor;
+        _folderButton.ForeColor = Color.White;
+        _folderButton.FlatAppearance.BorderColor = Color.FromArgb(150, 150, 150);
+        _folderButton.TabStop = false;
+        _updateToolTip.SetToolTip(_folderButton,
+            "Pick a folder and cd this tab there.");
+        _folderButton.Click += (s, e) => PickFolder();
+        Controls.Add(_folderButton);
+        _folderButton.BringToFront();
         Resize += (s, e) => PlaceUpdateButton();
         _tabs.HandleCreated += (s, e) => PlaceUpdateButton();
 
@@ -384,6 +401,39 @@ public sealed class MainForm : Form
         _updateButton.Size = new Size(width, height);
         _updateButton.Location = new Point(Math.Max(0, ClientSize.Width - width - 2), 2);
         _updateButton.BringToFront();
+        _folderButton.Size = new Size(width, height);
+        _folderButton.Location = new Point(Math.Max(0, ClientSize.Width - (width * 2) - 4), 2);
+        _folderButton.BringToFront();
+    }
+
+    private void PickFolder()
+    {
+        TabPage? page = _tabs.SelectedTab;
+        TerminalControl? term = page == null || page == _plusTab
+            ? null : TabTerminal(page);
+        if (term == null)
+            return;
+        using (var dialog = new FolderBrowserDialog())
+        {
+            // MyComputer is This PC: every drive, no assumption
+            // about where she is headed. No InitialDirectory, which
+            // would override the root and start somewhere narrower.
+            dialog.RootFolder = Environment.SpecialFolder.MyComputer;
+            dialog.Description = "Pick a folder for this tab";
+            dialog.UseDescriptionForTitle = true;
+            dialog.ShowNewFolderButton = false;
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                term.Focus();
+                return;
+            }
+            if (!term.TryChangeDirectory(dialog.SelectedPath, out string error))
+            {
+                MessageBox.Show(error, "Less Retarded Powershell",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            term.Focus();
+        }
     }
 
     private void StartSelfUpdate()

@@ -1137,6 +1137,57 @@ public sealed class TerminalControl : Control
         AfterOutputChanged();
     }
 
+    /// <summary>
+    /// U15: PowerShell command that changes to one literal folder.
+    /// Single quotes stop variable and subexpression expansion, a
+    /// doubled single quote is PowerShell's escape inside them, and
+    /// -LiteralPath stops wildcard characters such as [ ] in a real
+    /// folder name from being treated as a pattern.
+    /// </summary>
+    public static string BuildChangeDirectoryCommand(string path)
+    {
+        return "Set-Location -LiteralPath '" + path.Replace("'", "''") + "'";
+    }
+
+    /// <summary>
+    /// U15 folder picker core. Only an idle prompt with an empty
+    /// input line may receive the command: injecting it while a
+    /// command runs would feed another program's stdin, and
+    /// replacing a partly typed line would destroy her work. The
+    /// caller shows the refusal reason. On success the command is
+    /// echoed and submitted exactly like typed input, so history,
+    /// the per-tab log, prompt parsing, DirectoryChanged, and the
+    /// saved session all follow the normal path.
+    /// </summary>
+    public bool TryChangeDirectory(string path, out string error)
+    {
+        error = string.Empty;
+        if (_exited)
+        {
+            error = "This tab's shell has exited.";
+            return false;
+        }
+        if (!_atPrompt)
+        {
+            error = "A command is running in this tab. Pick the folder again when the prompt is back.";
+            return false;
+        }
+        if (_inputLine.Length > 0)
+        {
+            error = "There is an unfinished command on the prompt line. Run it or clear it first.";
+            return false;
+        }
+        if (path.Length == 0 || !Directory.Exists(path))
+        {
+            error = "That folder does not exist: " + path;
+            return false;
+        }
+        foreach (char c in BuildChangeDirectoryCommand(path))
+            InputChar(c);
+        SubmitInputLine();
+        return true;
+    }
+
     private void BackspaceInput()
     {
         ResetCompletion();
