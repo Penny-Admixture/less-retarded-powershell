@@ -1083,3 +1083,13 @@ not retarded.
   echoes at the next prompt, so output cannot corrupt it.
   U14 record: InputTest 12/12 on PC, code acc899cb, test 655630d.
   Staged .new.exe updated; U button is the normal path now.
+
+  U15 Dec 14, 2026 ~03:54 EST: folder picker CD button. Tiny CD
+  button left of U; native FolderBrowserDialog rooted at This PC;
+  cancel no-op; OK submits Set-Location -LiteralPath with doubled
+  single quotes, only at an idle empty prompt. Running command or
+  partly typed line refused, never injected or destroyed. Prompt
+  parsing updates tab directory and saved session. FolderTest
+  11/11 on PC with real pwsh in a spaces/apostrophe/brackets/dollar
+  folder. Code d027ddd pushed and remote verified. Click U to go
+  live. Record test/FolderTest/PC-RUN-U15-20261214.md.

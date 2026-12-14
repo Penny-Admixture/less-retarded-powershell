@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U14 typing refresh 12/12 pushed and staged; click U to go live",
+  "current_unit": "U15 folder picker CD button 11/11 pushed; click U to go live",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -329,6 +329,14 @@
       "verified": "Root cause proven by byte-exact PC pipe probe: stock Clear-Host emits zero bytes to redirected stdout; parser already handled erase-display. Session Clear-Host override writes ESC[2J ESC[H; cls/clear/Clear-Host probe-proven. EraseDisplay 2/3 archives cleared screen into scrollback and logs each line once; no VT sequence destroys scrollback, Ctrl+A whole session and per-tab log preserved. VM build 0 warnings 0 errors. ClsTest PC run Dec 14 03:35:54 EST PASS 18/18, exit 0; record test/ClsTest/PC-RUN-U12-20261214.md. U11 yellow-first prompt in same source. Terminal/UnrealEditor not killed. Code pushed 159117d3e747a2a2f35a98564df111f7857c3768, remote-verified, PC fast-forwarded. PC publish staged publish\\LessRetardedPowershell.new.exe 282343 B sha256 8420fb761e31c4ab2c4cb281485be720df5d345c49804b5481ef82def58653ff exact temp-build match; includes U11 yellow-first. Canonical exe unchanged 281831 B sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552. Terminal PID 12176 and UnrealEditor PID 23664 not killed; no GUI launched. Not live yet: close-and-swap pending.",
       "commit": "159117d",
       "push": "159117d3e747a2a2f35a98564df111f7857c3768"
+    },
+    {
+      "id": "U15",
+      "name": "folder picker CD button (Penny Dec 14 2026)",
+      "status": "done_verified_pushed_click_U",
+      "verified": "VM and PC builds 0 warnings 0 errors. FolderTest PC 11/11 real pwsh spaces/apostrophe/brackets/dollar, busy and partial-line refusal, DirectoryChanged, Ctrl+A. Native dialog not opened in test. Running terminal left alone.",
+      "commit": "d027ddd",
+      "push": "d027ddd1dcc29bf29a6a168b5b1cdcd180b3722b"
     }
   ],
   "pwsh_switch": {
