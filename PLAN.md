@@ -1081,3 +1081,5 @@ not retarded.
   check no longer swallows Shift). PasteText split from clipboard
   for testing. Type-ahead while a command runs stays buffered and
   echoes at the next prompt, so output cannot corrupt it.
+  U14 record: InputTest 12/12 on PC, code acc899cb, test 655630d.
+  Staged .new.exe updated; U button is the normal path now.
