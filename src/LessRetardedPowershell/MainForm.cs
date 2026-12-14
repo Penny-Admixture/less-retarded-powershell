@@ -80,7 +80,9 @@ internal static class GhostMenus
 /// </summary>
 public sealed class MainForm : Form
 {
-    private const string ShellCommand = "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"";
+    // Kept in sync with TerminalControl.ResolveShellCommand (U12:
+    // Clear-Host override so cls reaches the grid in pipe mode).
+    private const string ShellCommand = "pwsh.exe -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function Clear-Host { [Console]::Write([char]27 + '[2J' + [char]27 + '[H'); [Console]::Out.Flush() }; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"";
 
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;

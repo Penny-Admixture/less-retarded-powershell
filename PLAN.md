@@ -1003,3 +1003,29 @@ not retarded.
   Terminal and UnrealEditor were not killed and no app was
   launched. NOT LIVE YET: swap pending until Penny closes the
   terminal, then .new.exe moves over the canonical exe.
+
+  U12 Dec 14, 2026 ~03:31 EST: cls works. Penny: in less retarded
+  powershell "cls" dont work, can we make it work. ROOT CAUSE PROVEN
+  on her PC with a byte-exact pipe probe: this terminal is pipe mode,
+  not ConPTY, and stock Clear-Host emits zero bytes to the redirected
+  stdout pipe (it acts on the hidden console, if anything), so the
+  grid never hears about it. The VT parser already handled
+  erase-display; nothing was reaching it. FIX: the shell startup
+  command defines Clear-Host for this session only, writing
+  ESC[2J ESC[H to the pipe and flushing; the cls and clear aliases
+  resolve to Clear-Host, so all three names work (probe-proven in
+  real pwsh). EraseDisplay mode 2/3 archives the cleared screen lines
+  into scrollback and logs each exactly once, then blanks the screen
+  and follows it. No VT sequence destroys scrollback: Ctrl+A still
+  selects the entire session back to when the tab opened, the per-tab
+  datetime log keeps the full transcript and is never deleted, and
+  scrollback stays unbounded. MainForm shell-command copy in sync.
+  VERIFIED Dec 14 ~03:35 EST: VM app build 0 warnings 0 errors;
+  new test/ClsTest/ harness (hidden form, real control, real pwsh,
+  temp app dir) PASS 18/18 on her PC - after cls and after clear the
+  visible screen holds only the prompt at row 0, cursor home, view
+  following, Ctrl+A and the on-disk log keep the pre-clear history,
+  commands still run. Record test/ClsTest/PC-RUN-U12-20261214.md.
+  The U11 yellow-first rainbow prompt is in the same source, so the
+  staged build carries both. Her running terminal and UnrealEditor
+  were not killed; staging/swap state in STATE.json.

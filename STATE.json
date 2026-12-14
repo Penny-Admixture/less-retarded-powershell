@@ -1,6 +1,6 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U11 done and staged as .new.exe (rainbow prompt starts bright yellow); close-and-swap pending for Penny",
+  "current_unit": "U12 cls fix verified on PC harness; staging/swap pending",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -26,7 +26,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-13T22:38:52-05:00",
+  "last_updated": "2026-12-14T03:36:00-05:00",
   "local_commit": "142c070",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -321,6 +321,14 @@
       "verified": "TerminalControl._rainbowIndex starts at 1 so first prompt is yellow #FFFF00. Palette/order unchanged: yellow, green, cyan, blue, magenta, red, orange, wrap. Red returns as sixth prompt; no palette redesign. ControlTest expected sequence rotated. VM app build 0 warnings 0 errors; ControlTest build 0 warnings 0 errors; sequence check PASS 10/10. PC terminal was running at probe and was not killed; PC build/staging pending after push. Pushed 4dd40b92c9d430c7af8efea871f5ce6462f5b939, verified GitHub main head. PC fast-forwarded to 4dd40b9. PC publish to publish-tmp-u11-20261213 succeeded; PC ControlTest build 0 warnings 0 errors. Staged only publish\\\\LessRetardedPowershell.new.exe 281831 B sha256 d297ef5c5d64fab4b7a117671c0bbd830d5631ecae27ffd37dd50cb8183be433, exact match to temp build. Running canonical exe unchanged sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552. Terminal and UnrealEditor not killed; no app launched. Not live yet: close-and-swap pending.",
       "commit": "4dd40b9",
       "push": "4dd40b92c9d430c7af8efea871f5ce6462f5b939"
+    },
+    {
+      "id": "U12",
+      "name": "cls / clear / Clear-Host work in pipe mode (Penny Dec 14 2026)",
+      "status": "done_verified_staging_pending",
+      "verified": "Root cause proven by byte-exact PC pipe probe: stock Clear-Host emits zero bytes to redirected stdout; parser already handled erase-display. Session Clear-Host override writes ESC[2J ESC[H; cls/clear/Clear-Host probe-proven. EraseDisplay 2/3 archives cleared screen into scrollback and logs each line once; no VT sequence destroys scrollback, Ctrl+A whole session and per-tab log preserved. VM build 0 warnings 0 errors. ClsTest PC run Dec 14 03:35:54 EST PASS 18/18, exit 0; record test/ClsTest/PC-RUN-U12-20261214.md. U11 yellow-first prompt in same source. Terminal/UnrealEditor not killed.",
+      "commit": "pending-push",
+      "push": "pending-push"
     }
   ],
   "pwsh_switch": {

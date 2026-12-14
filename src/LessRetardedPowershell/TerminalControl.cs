@@ -94,7 +94,17 @@ public sealed class TerminalControl : Control
 
     private static string ResolveShellCommand()
     {
-        const string args = " -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"";
+        // U12 (Penny, Dec 14 2026): cls did nothing in pipe mode.
+        // Proven on her PC: stock Clear-Host emits zero bytes to the
+        // redirected stdout pipe (it acts on the hidden console, if
+        // anything), so the grid never hears about it. Override
+        // Clear-Host in this session only to write the standard VT
+        // erase-display + cursor-home sequence to the pipe. The cls
+        // and clear aliases both resolve to Clear-Host, so all three
+        // names work. EraseDisplay archives the cleared screen into
+        // scrollback and the log, so Ctrl+A still gets the whole
+        // session.
+        const string args = " -NoLogo -NoExit -Command \"chcp 65001 | Out-Null; $PSStyle.OutputRendering = 'Ansi'; function Clear-Host { [Console]::Write([char]27 + '[2J' + [char]27 + '[H'); [Console]::Out.Flush() }; function prompt { 'PS ' + $executionContext.SessionState.Path.CurrentLocation + ('>' * ($nestedPromptLevel + 1)) + ' ' }\"";
         if (FindOnPath("pwsh.exe") != null)
             return "pwsh.exe" + args;
         return "powershell.exe" + args;
@@ -1794,20 +1804,34 @@ public sealed class TerminalControl : Control
     {
         if (mode == 2 || mode == 3)
         {
-            // The program erased the whole screen. Log the visible output
-            // first, so nothing is ever lost from the transcript.
-            foreach (Line line in _screen)
+            // The program erased the whole screen (cls / clear /
+            // Clear-Host, U12). The visible tab goes blank, but the
+            // history is Penny's whole point: archive the cleared
+            // screen lines into scrollback and log each one exactly
+            // once, so Ctrl+A still selects the entire session back
+            // to when the tab opened and the on-disk log keeps the
+            // full transcript. Mode 3 gets the same treatment on
+            // purpose - no VT sequence destroys her scrollback.
+            // Blank rows below the last text are not archived.
+            int rows = _screen.Count;
+            int last = rows - 1;
+            while (last >= 0 && _screen[last].Text.Length == 0)
+                last--;
+            for (int i = 0; i <= last; i++)
             {
-                if (line.Text.Length > 0)
-                    LogLine(line);
+                LogLine(_screen[i]);
+                _scrollback.Add(_screen[i]);
             }
-            foreach (Line line in _screen)
-            {
-                line.Cells.Clear();
-                line.Touched = false;
-            }
-            if (mode == 3)
-                _scrollback.Clear();
+            _screen.Clear();
+            for (int i = 0; i < rows; i++)
+                _screen.Add(new Line());
+            _cursorRow = Math.Min(_cursorRow, _screen.Count - 1);
+            _hasSelection = false;
+            _selecting = false;
+            // A clear shows the clean screen even if she had
+            // scrolled up into history.
+            _followBottom = true;
+            _scrollOffset = MaxOffset();
         }
         else if (mode == 0)
         {
