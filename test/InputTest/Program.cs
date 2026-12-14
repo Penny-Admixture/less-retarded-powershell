@@ -24,6 +24,7 @@ internal static class Program
     private static int _step, _fail, _checks;
     private static DateTime _deadline;
     private static bool _done;
+    private static int _invalidated;
 
     private static void Check(bool ok, string name)
     {
@@ -68,6 +69,7 @@ internal static class Program
         _c = new TerminalControl { Size = new System.Drawing.Size(1280, 720) };
         form.Controls.Add(_c);
         _ = form.Handle; _ = _c.Handle;
+        _c.Invalidated += (s, e) => _invalidated++;
         _deadline = DateTime.UtcNow.AddSeconds(30);
         var t = new System.Windows.Forms.Timer { Interval = 200 };
         t.Tick += (s, e) => Step(); t.Start();
@@ -87,10 +89,10 @@ internal static class Program
         switch (_step)
         {
             case 0:
-                ValidateRect(_c.Handle, IntPtr.Zero);
+                int before = _invalidated;
                 Type("echo U14_TYPEDX");
                 Check(Doc().Contains("echo U14_TYPEDX"), "typed chars in grid before Enter");
-                Check(GetUpdateRect(_c.Handle, out RECT r, false) && r.Right > r.Left,
+                Check(_invalidated > before,
                     "typing invalidated paint (the U14 bug)");
                 Call("BackspaceInput");
                 Check(Doc().Contains("echo U14_TYPED") && !Doc().Contains("U14_TYPEDX"), "backspace edits visible line");
