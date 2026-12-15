@@ -1594,6 +1594,15 @@ public sealed class TerminalControl : Control
                 _cursorCol = 0;
                 break;
             case '\n':
+                // U20 (Penny, Dec 15 2026): pipe programs such as
+                // git can end output with a bare LF. In this pipe
+                // terminal that is a whole new line, so return to
+                // column zero too; otherwise the next prompt starts
+                // where the output ended, offset for one turn.
+                // CR alone still only returns the column, and VT
+                // index/scroll still call LineFeed directly and keep
+                // their column.
+                _cursorCol = 0;
                 LineFeed();
                 break;
             case '\b':

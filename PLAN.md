@@ -1165,3 +1165,13 @@ not retarded.
   untouched, never read or written. HistoryTest 27/27 on PC, real
   pwsh hidden, exact coding-to-cloud regression included. Click U
   to go live. Record test/HistoryTest/PC-RUN-U19-20261214.md.
+
+  U20 Dec 15, 2026: one-turn prompt offset. Penny screenshot showed
+  git pull, Already up to date., then the next prompt offset to the
+  end column of the output for exactly one turn. Root cause was
+  ground-state bare LF advancing the row while keeping the column.
+  That handler now returns to column zero before LineFeed; CR alone
+  and LineFeed itself are unchanged, so progress overwrite and VT
+  index/scroll keep their behavior. PC LineFeedTest 9/9, real
+  parser, no shell or running-terminal contact. Click U to go live.
+  Record test/LineFeedTest/PC-RUN-U20-20261215.md.

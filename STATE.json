@@ -10,7 +10,7 @@
     "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done.",
     "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either \u2014 inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run \u2014 SetErrorMode suppression worked."
   },
-  "current_unit": "U19 per-tab history 27/27; click U to go live",
+  "current_unit": "U20 one-turn prompt offset 9/9; click U to go live",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -36,7 +36,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-14T19:30:00-05:00",
+  "last_updated": "2026-12-15T11:18:00-05:00",
   "local_commit": "142c070",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -401,6 +401,14 @@
       "push": "pending-push",
       "status": "done_verified_click_U",
       "verified": "VM app build 0 warnings 0 errors; StoreTest PASS. PC HistoryTest 27/27 exit 0, exe 270392 B SHA256 19612eb667c791a7fdc9d361396bf2df81e936d2e8782599cc2b8fa03aa98516, real pwsh hidden, exact coding run.bat to cloud-fastlane regression. Migration: 5 tabs, 39 shared lines, 51 logs, no stable identity; existing tabs start clean, legacy history.txt untouched. Running terminal left alone."
+    },
+    {
+      "commit": "pending-push",
+      "id": "U20",
+      "name": "bare LF prompt offset (Penny Dec 15 2026)",
+      "push": "pending-push",
+      "status": "done_verified_click_U",
+      "verified": "VM app build 0 warnings 0 errors. PC LineFeedTest 9/9 exit 0, exe 263742 B SHA256 9b3521808db821a85f182ae7743601111ff03e55782136a6897b229c266cd87b: bare LF, CRLF, CR overwrite, no newline, trailing spaces, exact git pull, VT index/scroll, blank line. Running terminal left alone."
     }
   ],
   "wezterm_conpty": {
