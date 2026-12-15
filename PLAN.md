@@ -1150,3 +1150,18 @@ not retarded.
   ColorTest 21/21 on PC, real pwsh hidden, 9x19 cells, proof
   sheet actual size plus 3x inset. Click U to go live. Record
   test/ColorTest/PC-RUN-U18-20261214.md.
+
+  U19 Dec 14, 2026: per-tab history. Penny reported coding
+  apparatus and cloud-fastlane Up showing the same run.bat command.
+  Root cause was one shared history.txt seeding every tab. Each tab
+  now has a stable GUID in session.json and its own
+  histories/<guid>.txt, list, index, and saved partial line.
+  Activation focuses the selected terminal. New tabs start clean;
+  duplicates snapshot source history under a new GUID then diverge;
+  rename, reorder, directory change, and dead restart keep identity.
+  Restore saves once complete and repairs invalid or duplicate GUIDs.
+  Migration: 5 tabs, 39 shared lines, 51 logs, no stable identity,
+  so existing tabs start clean and legacy history.txt stays
+  untouched, never read or written. HistoryTest 27/27 on PC, real
+  pwsh hidden, exact coding-to-cloud regression included. Click U
+  to go live. Record test/HistoryTest/PC-RUN-U19-20261214.md.

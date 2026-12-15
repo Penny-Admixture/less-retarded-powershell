@@ -1,16 +1,26 @@
 {
   "app_user_model_id": "PennyAdmixture.LessRetardedPowershell",
-  "current_unit": "U17 command-block colors 20/20; click U to go live",
+  "bundled_conpty_test": {
+    "authorized": "Penny Dec 12 ~08:47 EST (Bundle WezTerm's ConPTY fix)",
+    "build": "MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9; bundled mode loads conpty.dll from beside the exe, refuses to run if missing (exit 2); SetErrorMode SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX first in Main.",
+    "files_on_pc": "C:\\Users\\llm_development\\conpty-test-ms\\: MsConPtyTest.exe 166350 B sha256-verified; conpty.dll 119608 B sha256 e971856f, Authenticode Valid; OpenConsole.exe 1089336 B sha256 b17e48b0, Authenticode Valid.",
+    "record": "test/ConPtyTest/PC-RUN-BUNDLED-CONPTY-20261212.md",
+    "run1": "~09:01 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok hPC=46682032, child pid 4728, AFTER-5S bytes=0, AFTER-WRITE bytes=0, child exit 3221225794 (0xC0000005).",
+    "run2": "~09:02 EST: identical \u2014 child pid 49360, zero bytes both checks, exit 3221225794 (0xC0000005).",
+    "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done.",
+    "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either \u2014 inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run \u2014 SetErrorMode suppression worked."
+  },
+  "current_unit": "U19 per-tab history 27/27; click U to go live",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
   "diagnosis": {
     "conhost_headless": "running for both sessions (PIDs 24164, 42020), so the PTY is created and the child is attached",
     "diag_evidence": "session-started + reader-started, no first-output, no reader exception, no reader exit; per-tab logs header-only (144 B)",
-    "no_prompt_root_cause": "ENVIRONMENTAL, not ConPtySession. MS-sample EchoCon test (zero shared code) got zero bytes from powershell.exe 5.1 and cmd.exe (cmd crashed 0xC0000005) on her PC. DLL hunt (OpenCode read-only, Dec 12 ~08:15 EST, test/ConPtyTest/DLL-HUNT-20261212.md): zero suspicious DLLs in any console process, AppInit empty, no IFEO, no faulting module in Event Viewer, no Event 1000s Dec 12. Working path is WezTerm OpenConsole + pwsh.exe (PowerShell 7); failing path is inbox conhost + powershell.exe 5.1. Top hypothesis: Windows 11 26H2 ConPTY/conhost regression (PC upgraded 24H2 -> 26H2, build 26300.9807, between Dec 8-12).",
-    "tool": "test/ConPtyTest/ (minimal console app reusing ConPtySession, built cleanly on VM, 164290 B) - NOT run on PC, needs Penny's word first",
+    "dll_hunt": "OpenCode read-only, Dec 12 ~08:15 EST, $0 (OpenRouter Nemotron free). No faulting module, no non-Microsoft DLLs, AppInit empty, no IFEO. Defender AMServiceEnabled True but AntivirusEnabled False, RealTimeProtectionEnabled False; AMSI DLLs still loaded in powershell.exe (H2). Caveat: overlay-running status UNPROVEN (bad tasklist /FI usage + overlapp typo); PID 11820 exited on its own, nothing killed.",
     "ms_sample": "test/MsConPtyTest/ (EchoCon translation, zero shared code): powershell 0 bytes, cmd 0 bytes + 0xC0000005; record test/ConPtyTest/PC-RUN-MS-SAMPLE-20261212.md; exe 163790 B on PC, sha256 ce986ea1f8f2fe7ff6458737cb4a40c2905d01e50f7ca961fc0feb0b0c9bbf73",
-    "dll_hunt": "OpenCode read-only, Dec 12 ~08:15 EST, $0 (OpenRouter Nemotron free). No faulting module, no non-Microsoft DLLs, AppInit empty, no IFEO. Defender AMServiceEnabled True but AntivirusEnabled False, RealTimeProtectionEnabled False; AMSI DLLs still loaded in powershell.exe (H2). Caveat: overlay-running status UNPROVEN (bad tasklist /FI usage + overlapp typo); PID 11820 exited on its own, nothing killed."
+    "no_prompt_root_cause": "ENVIRONMENTAL, not ConPtySession. MS-sample EchoCon test (zero shared code) got zero bytes from powershell.exe 5.1 and cmd.exe (cmd crashed 0xC0000005) on her PC. DLL hunt (OpenCode read-only, Dec 12 ~08:15 EST, test/ConPtyTest/DLL-HUNT-20261212.md): zero suspicious DLLs in any console process, AppInit empty, no IFEO, no faulting module in Event Viewer, no Event 1000s Dec 12. Working path is WezTerm OpenConsole + pwsh.exe (PowerShell 7); failing path is inbox conhost + powershell.exe 5.1. Top hypothesis: Windows 11 26H2 ConPTY/conhost regression (PC upgraded 24H2 -> 26H2, build 26300.9807, between Dec 8-12).",
+    "tool": "test/ConPtyTest/ (minimal console app reusing ConPtySession, built cleanly on VM, 164290 B) - NOT run on PC, needs Penny's word first"
   },
   "dotnet_sdk": {
     "channel": "8.0",
@@ -26,7 +36,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-14T13:28:00-05:00",
+  "last_updated": "2026-12-14T19:30:00-05:00",
   "local_commit": "142c070",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -37,9 +47,31 @@
   ],
   "pc_process": "none running (all instances killed Dec 12 ~06:38 EST per Penny's stop-launch order; exe staged, not launched)",
   "pc_staged_exe_bytes": 222330,
+  "pipe_fallback": {
+    "authorized": "Penny Dec 12 ~09:47 EST (the main thing I want is just to be able to copy paste ... let's do this pipe fallback mode)",
+    "design": "No ConPTY at all. PipeSession spawns pwsh.exe (powershell 5.1 fallback) with stdin/stdout/stderr on anonymous pipes; stdout AND stderr share one pipe so error records stay visible. Child gets its own hidden console (CREATE_NEW_CONSOLE + SW_HIDE) purely so Break can deliver a real Ctrl-C event via AttachConsole + GenerateConsoleCtrlEvent. If that fails, fallback is kill-and-respawn (loses shell state). Same public surface as ConPtySession (Start/OutputStream/Write/WriteText/Resize/GetExitCode/Dispose) plus Break()/Respawn() and a Generation counter so a reader can tell a respawn from a real exit.",
+    "tradeoffs": "No real console: full-screen TUIs, hidden-input password prompts, and anything calling console APIs directly cannot run. No PSReadLine: the app does its own line editing (local echo, history; completion NOT available). No shell prompt in pipe mode: the app prints its own PS> prompt (or renders the prompt the shell prompt function emits).",
+    "unit1": "done Dec 12 ~09:54 EST: PipeSession.cs + test/PipeTest/ (links PipeSession.cs; two variants plain + app startup command line; break test Start-Sleep 30 + Break + echo-back). Build 0 errors 0 warnings. PipeTest.exe 166838 B sha256 0dac1b818e1682dfce289228162e766360d1ed44e07d56999b2c012df752b024. App exe republished 206458 B sha256 c5008166516ea3a7794b48056db13eea285bc968aef13cf2a84c284fa677c990 (PipeSession compiled in, TerminalControl still on ConPtySession until Unit 3). Local d9942a8, remote b07f5ddd49e6cdda92253aca95d32d15b9b27f0a.",
+    "unit2": "done Dec 12 ~09:56 EST: PipeTest.exe 166838 B shipped to C:\\Users\\llm_development\\pipe-test\\ (75 chunks, dir + certutil sha256 verified exact), headless run EXIT 0 in ~29 s. VERDICT: PIPE MODE WORKS. Variant A + B: marker=True location=True stderr=True ansi=True prompt=True; exit code 0. Surprises: shell prints its own prompt (PS <cwd>> ) and echoes input lines, so Unit 3 must NOT print its own prompt or echo locally. Break INCONCLUSIVE: BREAK-RESULT=Killed (harness is a console app so AttachConsole fails); respawn worked (new pid 50244) but the harness never restarted its reader, so after-break-marker=False proves nothing. Record test/ConPtyTest/PC-RUN-PIPE-20261212.md. C: free ~9.7 GiB at ship time.",
+    "unit2b": "done Dec 12 ~10:00 EST: PipeSession gains optional withConsole=false start + SetConsoleCtrlHandler swallow handler installed in Break() before AttachConsole (a Ctrl-C event is delivered to every process attached to the child console, including the caller). PipeTest gains: restartable reader (StartReader), FreeConsole + CancelKeyPress swallow before the Break test, byte-by-byte probe (per-byte echo? backspace 0x7f? Up arrow ESC [ A?), and a no-console variant. Build 0 errors 0 warnings. PipeTest.exe 170422 B sha256 89760d7e1092952f7fa6e2f77ff7ea44c672f750f5d83aaa0dfab48841ad45b8. Local a7acfec, remote 2b9ab9828ec3b99ffc6326046ed356223d6e52df.",
+    "unit2b_run": "probe run Dec 12 ~10:02 EST, PipeTest 170422 B sha256 89760d7e, EXIT 0 ~50 s. Variants A/B re-ran identically (all True). Break: FREECONSOLE=True, BREAK-RESULT=CtrlCEventSent, but NO new prompt and the queued echo never executed in 4 s; exit 259 (still alive). Event unproven; kill+respawn fallback proven in run 1. Probe: per-byte echo confirmed (41/42/43/44 bytes); backspace 0x7f echoed literally and executed as echo<DEL> (command not recognized); Up arrow ESC [ A echoed literally and executed as <ESC>[A (command not recognized). Variant D no-console: profile BufferSize 200,3000 and WindowSize 150 sets throw SetValueInvocationException (1543 B red errors at startup); everything else works. Hidden console REQUIRED for profile compatibility. Orphaned pwsh pid 51720 (30 s sleep + queued echo + exit) exits on its own. Record PC-RUN-PIPE-20261212.md (probe section appended).",
+    "unit3_run": "Unit 3 built Dec 12 ~10:07 EST: TerminalControl.cs rewired (PipeSession field, local input buffer + echo, DetectPrompt on shell PS prompt, StripEcho byte-exact, DoBreak + 2.5 s escalation timer, respawn-aware ReaderLoop), PipeSession.Respawn kills a live shell first + bumps Generation BEFORE teardown (race fix), MainForm shell-command copy synced, ConPty.cs retained unused. Build 0 errors 0 warnings.",
+    "unit3b_run": "ControlTest run 2 Dec 12 ~10:17 EST: VERDICT PASS, 8/8 checks, failures=0. ControlTest.exe 208440 B sha256 4be9d61906814b98e4f96585cde4700b23fe348767e8c70ee6ff157e54ee2186. 205 lines selected (scrollback included, visible ~45 rows), first line prompt, last line current prompt, exactly 4 prompt lines, marker + LINE_200 present, post-cd PS C:\\Users\\llm_development> present, clipboard == selected (2144 chars). Run 1 (10:14 EST, sha 3ac049d1) had 1 FAIL: harness asserted >=5 prompt lines; true count is 4 (bare prompt after cd becomes the command row once typed) \u2014 harness bug, not the app. Record PC-RUN-CONTROL-20261212.md. Road flapped twice, recovered on its own.",
+    "unit4_run": "Unit 4 staged Dec 12 ~10:24 EST: LessRetardedPowershell.exe 212090 B sha256 3690614706836441ac444da6318f148764e58e2a0fdf5abccc06deb5f631df80, C:\\Users\\llm_development\\less-retarded-powershell\\publish\\LessRetardedPowershell.exe, verified by dir + certutil -hashfile (exact match). GUI NEVER launched. Old WezTerm-exact conpty.dll + OpenConsole.exe still in publish\\, inert (app never loads them), left in place. C: free 9093177344 bytes at verify time."
+  },
   "project": "less-retarded-powershell",
   "publish_exe_bytes": 279162,
   "publish_mode": "framework-dependent single-file win-x64 (her PC has the .NET 8 desktop runtime)",
+  "pwsh_switch": {
+    "authorized": "Penny Dec 12 ~08:23 EST (Yes, switch the terminal to pwsh 7)",
+    "build": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 201338 B (same size as fix-round build by coincidence; embedded DLL is new \u2014 UTF-16 strings prove pwsh.exe command line + powershell.exe fallback present). MsConPtyTest 164302 B with MARKER_PWSH present.",
+    "change": "TerminalControl.ResolveShellCommand() prefers pwsh.exe (standard folder C:\\Program Files\\PowerShell\\7 checked first, then PATH), falls back to powershell.exe 5.1 only when pwsh is absent. MainForm dead const updated to pwsh.exe. MsConPtyTest gains pwsh mode (marker MARKER_PWSH).",
+    "road": "DOWN at last check ~08:24 EST (3x 502 TUNNEL-DOWN). Ship + headless pwsh test pending; retry with backoff.",
+    "sha256_app": "b49a46674902261b00886d6b1b7af5f2576282bf04480260bcaac029f647ac17",
+    "sha256_mstest": "bba5681799e382187f7849bac3da73fb4966097cc35f22c833e32164df5a839b",
+    "status": "built on VM, PUSHED to remote main 9c88b5c1, STAGED on PC 08:34 EST (201338 B, sha256 b49a4667 exact match). HEADLESS TEST DISPROVES THE FIX: MsConPtyTest pwsh run 1 zero bytes + child crashed 0xC0000005, run 2 zero bytes + child alive (STILL_ACTIVE). pwsh.exe 7.5.4 at C:\\Program Files\\PowerShell\\7\\pwsh.exe (295456 B) confirmed on PC.",
+    "verdict": "DISPROVEN Dec 12 ~08:37-08:38 EST. Child shell is not the variable; the console host is. WezTerm OpenConsole works; inbox conhost fails for all three shells. Record: test/ConPtyTest/PC-RUN-MS-SAMPLE-PWSH-20261212.md. Remaining: O1 update/rollback, O2 AMSI test, O4 MS report, O5 sfc/DISM, O6 ProcMon, or pipe-fallback mode \u2014 all need Penny\u2019s word."
+  },
   "remote_head_at_start": "c7ff1ebddb85d6f859a84cae6a74222cfd3dfd50",
   "remote_push_sha": "3d3767aff61781c914b2d0b943045f5bece43d20",
   "remote_url": "https://github.com/Penny-Admixture/less-retarded-powershell",
@@ -125,108 +157,108 @@
       "verified": "Run 1 ~09:44 EST + run 2 ~09:45 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok, pwsh child started, zero bytes after 5s and after MARKER_BUNDLED write, child crashed 0xC0000005 both runs. Record test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md. Fix DISPROVEN, not verified. Local ee79cd0, remote 8b315390."
     },
     {
+      "commit": "d9942a8",
       "id": "U2-pipe-unit1",
       "name": "PipeSession + PipeTest harness",
-      "status": "done_pushed",
-      "commit": "d9942a8",
       "push": "b07f5ddd49e6cdda92253aca95d32d15b9b27f0a",
+      "status": "done_pushed",
       "verified": "dotnet build app + PipeTest 0 errors 0 warnings; PipeTest.exe 166838 B sha256 0dac1b81; app republished 206458 B"
     },
     {
+      "commit": "37d118a",
       "id": "U2-pipe-unit2",
       "name": "Headless PipeTest on PC (2 variants + break test)",
-      "status": "done_verified",
-      "commit": "37d118a",
       "push": "f80bb56eb195fe14fcfa17c137a7145ea958db9d",
+      "status": "done_verified",
       "verified": "PipeTest.exe hash-verified on PC; run EXIT 0 ~29 s; both variants marker/location/stderr/ansi/prompt True; break inconclusive (harness console-attach + reader-restart bugs); record PC-RUN-PIPE-20261212.md"
     },
     {
+      "commit": "a7acfec",
       "id": "U2-pipe-unit2b",
       "name": "Probe harness (byte echo, backspace, Up arrow, no-console, Break retest)",
-      "status": "done_verified",
-      "commit": "a7acfec",
       "push": "2b9ab9828ec3b99ffc6326046ed356223d6e52df",
+      "status": "done_verified",
       "verified": "Probe run on PC EXIT 0 ~50 s: per-byte echo confirmed; backspace/Up literal (commands fail); Break event sent but no interrupt in 4 s; no-console profile errors prove hidden console required; record PC-RUN-PIPE-20261212.md"
     },
     {
+      "commit": "d6eed70",
       "id": "U2-pipe-unit3",
       "name": "Control rewire to PipeSession (local line editing, echo suppression, prompt detection, break escalation, respawn-aware reader)",
-      "status": "done_verified",
-      "commit": "d6eed70",
       "push": "4d12a607ce174e12b969432cc0b4905d69493c0e",
+      "status": "done_verified",
       "verified": "Build 0 errors 0 warnings Dec 12 ~10:07 EST"
     },
     {
+      "commit": "99138e0",
       "id": "U2-pipe-unit3b",
       "name": "Ctrl+A whole-session + prompt-prefix copy verification (ControlTest harness on PC)",
-      "status": "done_verified",
-      "commit": "99138e0",
       "push": "f577ffcf3f2b64927e302dd38422c1671e200461",
+      "status": "done_verified",
       "verified": "ControlTest run 2 on PC ~10:17 EST: VERDICT PASS 8/8, failures=0; record PC-RUN-CONTROL-20261212.md"
     },
     {
+      "commit": "b5b5038",
       "id": "U2-pipe-unit4",
       "name": "Stage pipe-mode app exe on PC (verify by dir + hash, never launch GUI)",
-      "status": "done_verified",
-      "commit": "b5b5038",
       "push": "4a590c2bacea662ff7102fb8ad8d96bed3cf8dd9",
+      "status": "done_verified",
       "verified": "Staged Dec 12 ~10:24 EST: 212090 B sha256 36906147... verified by dir + certutil on PC; GUI never launched"
     },
     {
+      "commit": "d4d1cd7",
       "id": "U7-0",
       "name": "PLAN + STATE spec for Features 1-5 (session restore, history, rename, completion, rainbow prompt)",
+      "push": "95cbe172f543feec6ef2584fd85664b5001ea35c",
       "status": "done",
-      "verified": "PLAN.md U7 section appended; STATE.json U7 units added; pushed 95cbe172",
-      "commit": "d4d1cd7",
-      "push": "95cbe172f543feec6ef2584fd85664b5001ea35c"
+      "verified": "PLAN.md U7 section appended; STATE.json U7 units added; pushed 95cbe172"
     },
     {
+      "commit": "15f7494",
       "id": "U7-1",
       "name": "AppState.cs SessionStore + HistoryStore + test/StoreTest/ VM console test",
+      "push": "dc51470b4f1acb9443fca59af70a8844bdbd97b9",
       "status": "done",
-      "verified": "StoreTest 28/28 PASS, exit 0, VM dotnet build 0 errors 0 warnings; app build with AppState.cs 0 errors 0 warnings",
-      "commit": "15f7494",
-      "push": "dc51470b4f1acb9443fca59af70a8844bdbd97b9"
+      "verified": "StoreTest 28/28 PASS, exit 0, VM dotnet build 0 errors 0 warnings; app build with AppState.cs 0 errors 0 warnings"
     },
     {
+      "commit": "4e4fc00",
       "id": "U7-2",
       "name": "TerminalControl integration (starting directory, current-directory tracking, history seed/append) + PipeSession working-directory parameter",
+      "push": "1e7a599306fb3412239766e3b510b8aec2b8d9e7",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest (AppState.cs linked in); StoreTest still PASS",
-      "commit": "4e4fc00",
-      "push": "1e7a599306fb3412239766e3b510b8aec2b8d9e7"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest (AppState.cs linked in); StoreTest still PASS"
     },
     {
+      "commit": "73d9767",
       "id": "U7-3",
       "name": "MainForm integration (session save/restore, rename menu + dialog)",
+      "push": "44c32975011b95b095ecefc2106e0e028150692d",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; functional restore/rename checks deferred to U7-6 harness on PC",
-      "commit": "73d9767",
-      "push": "44c32975011b95b095ecefc2106e0e028150692d"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; functional restore/rename checks deferred to U7-6 harness on PC"
     },
     {
+      "commit": "7dfdcdc",
       "id": "U7-4",
       "name": "Tab completion in TerminalControl",
+      "push": "1f1da4c765a79b09f5926ea3e55a7b21b8535faa",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS; live cycling checks deferred to U7-6 harness on PC",
-      "commit": "7dfdcdc",
-      "push": "1f1da4c765a79b09f5926ea3e55a7b21b8535faa"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS; live cycling checks deferred to U7-6 harness on PC"
     },
     {
+      "commit": "87a801f",
       "id": "U7-5",
       "name": "Rainbow prompt in TerminalControl",
+      "push": "115889974efe5603fff51da28359f4755e10aea5",
       "status": "done",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; live color-sequence checks deferred to U7-6 harness on PC",
-      "commit": "87a801f",
-      "push": "115889974efe5603fff51da28359f4755e10aea5"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; live color-sequence checks deferred to U7-6 harness on PC"
     },
     {
+      "commit": "9b8e8f3",
       "id": "U7-6",
       "name": "ControlTest harness extension + PC run + record file",
+      "push": "c93a96dacb20b58a038fe6bb3243c1dd0809639b",
       "status": "done_verified",
-      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS. PC runs 1-6 Dec 12: run 6 (~15:22 EST, ControlTest.exe 230456 B sha256 b39b3ca1...) VERDICT PASS, failures=0 \u2014 Ctrl+A 8/8, history 4/4, completion 13 checks, session restore 5, rename 3, rainbow 5. Runs 1-5 failures were all harness-side: run 1 swap race (fix 1f716aae), run 3 test data avocado.txt not apt.txt (fix ace72f72), runs 3-5 hidden-form terminals stuck at 200x100/20 cols so prompts wrapped and DetectPrompt never fired (fix: Dock=None before Size, c93a96da). Record test/ControlTest/PC-RUN-U7-20261212.md.",
-      "commit": "9b8e8f3",
-      "push": "c93a96dacb20b58a038fe6bb3243c1dd0809639b"
+      "verified": "VM builds 0 errors 0 warnings: app + ControlTest; StoreTest still PASS. PC runs 1-6 Dec 12: run 6 (~15:22 EST, ControlTest.exe 230456 B sha256 b39b3ca1...) VERDICT PASS, failures=0 \u2014 Ctrl+A 8/8, history 4/4, completion 13 checks, session restore 5, rename 3, rainbow 5. Runs 1-5 failures were all harness-side: run 1 swap race (fix 1f716aae), run 3 test data avocado.txt not apt.txt (fix ace72f72), runs 3-5 hidden-form terminals stuck at 200x100/20 cols so prompts wrapped and DetectPrompt never fired (fix: Dock=None before Size, c93a96da). Record test/ControlTest/PC-RUN-U7-20261212.md."
     },
     {
       "id": "U7-7",
@@ -235,197 +267,173 @@
       "verified": "App published on VM Dec 12 ~15:30 EST: LessRetardedPowershell.exe 222330 B sha256 d77139b192b79ac096ceeb5c5ba95bc41ef24158469c9b41e53a6ac8c750116f. Shipped to PC publish\\; the direct decode onto LessRetardedPowershell.exe failed 0x80070020 (sharing violation) because the OLD build is RUNNING on her PC (PID 59112, session 1, 55240 K \u2014 Penny using it, left alone, never killed). Decoded instead to LessRetardedPowershell.new.exe in the same folder: dir-confirmed 222330 B, certutil sha256 d77139b1... exact match. GUI never launched by any worker. SWAP PENDING: after she closes the app, move /Y LessRetardedPowershell.new.exe LessRetardedPowershell.exe in publish\\ (or a worker does it once the process is gone) \u2014 then run .\\run.bat in the repo folder."
     },
     {
+      "commit": "dc00d47",
       "id": "U8-0",
       "name": "PLAN + STATE spec for taskbar icon + full taskbar treatment (5 steps)",
+      "push": "67190419c82a2c59e83139dc31c93dacdf1d654e",
       "status": "done",
-      "verified": "PLAN.md U8 section appended; STATE.json U8-0 entry added; deferred Unit 2 entry retired (U8 is that work)",
-      "commit": "dc00d47",
-      "push": "67190419c82a2c59e83139dc31c93dacdf1d654e"
+      "verified": "PLAN.md U8 section appended; STATE.json U8-0 entry added; deferred Unit 2 entry retired (U8 is that work)"
     },
     {
+      "commit": "dc00d47",
       "id": "U9-0",
       "name": "PLAN + STATE spec for start-with-Windows (Startup-folder shortcut + toggle + CLI flags)",
+      "push": "67190419c82a2c59e83139dc31c93dacdf1d654e",
       "status": "done",
-      "verified": "PLAN.md U9 section appended; STATE.json U9-0 entry added",
-      "commit": "dc00d47",
-      "push": "67190419c82a2c59e83139dc31c93dacdf1d654e"
+      "verified": "PLAN.md U9 section appended; STATE.json U9-0 entry added"
     },
     {
+      "commit": "7362124",
       "id": "U8-1",
       "name": "Taskbar identity implementation (TaskbarIdentity.cs, icon + generator, Program.cs wiring, MainForm hookup, csproj icon, build-publish.bat decode)",
+      "push": "9fbba53bfabfcb106e7fbd17d63c4aa0a72c004c",
       "status": "done_pushed",
-      "verified": "VM dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 279162 B sha256 9b60ea4271daf033873a44f2938ba78c6d50b2ca4aa936f8e75d2030cadd41f4; 256 px PNG from the .ico embedded verbatim in the exe. Icon .ico 15820 B, 7 sizes (16/24/32/48/64/128/256), sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d; .b64 21374 chars, round-trips byte-identical, generator re-run reproduces the same sha256. Icon files live in src/LessRetardedPowershell/assets/ (csproj + build-publish.bat resolve the .ico relative to the project dir). Property-store + shortcut code paths unproven on Windows until U8-2 (ControlTest identity checks + PC run); not yet staged on the PC (U8-3). Remote push BLOCKED Dec 12 ~16:01 EST on an execution-risk flag (sync-record read); Penny tapped YES Dec 12 ~16:08 EST ('Yes - go ahead and push it') and the push landed Dec 12 ~16:10 EST, remote HEAD 9fbba53b verified live via list_commits.",
-      "commit": "7362124",
-      "push": "9fbba53bfabfcb106e7fbd17d63c4aa0a72c004c"
+      "verified": "VM dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 279162 B sha256 9b60ea4271daf033873a44f2938ba78c6d50b2ca4aa936f8e75d2030cadd41f4; 256 px PNG from the .ico embedded verbatim in the exe. Icon .ico 15820 B, 7 sizes (16/24/32/48/64/128/256), sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d; .b64 21374 chars, round-trips byte-identical, generator re-run reproduces the same sha256. Icon files live in src/LessRetardedPowershell/assets/ (csproj + build-publish.bat resolve the .ico relative to the project dir). Property-store + shortcut code paths unproven on Windows until U8-2 (ControlTest identity checks + PC run); not yet staged on the PC (U8-3). Remote push BLOCKED Dec 12 ~16:01 EST on an execution-risk flag (sync-record read); Penny tapped YES Dec 12 ~16:08 EST ('Yes - go ahead and push it') and the push landed Dec 12 ~16:10 EST, remote HEAD 9fbba53b verified live via list_commits."
     },
     {
+      "commit": "875deda",
       "id": "U8-2",
       "name": "ControlTest identity checks + PC run (21 runs; batch uses SetPropNoFree, OnShown split, batch read-backs removed)",
+      "push": "af67d8e4c42efba522ddc810a1d832505dbb8b5b",
       "status": "done",
-      "verified": "Run 21 PASS, failures=0 (all 15 identity checks + all U7 checks, no crash). ControlTest.exe 280120 B sha256 72c7f21049484d6b2a492317cff9112d2305f4f234233650704d598a78847e5d, hash-verified on the PC. Record test/ControlTest/PC-RUN-U8-20261212.md (runs 1-21). Per-window AppId read-back from .NET is a verified interop limitation (VT_EMPTY for accepted writes; GetValue pointer AVs on any touch, runs 11-13, 15, 17-20); acceptance is the WRITE (window-props ALL OK) plus process AppId, shortcut byte search, icon, probes G/I. Production form is the U8-1 batch (one session, AppId first, SetPropNoFree, Commit); icon in OnHandleCreated, properties in OnShown (once).",
-      "commit": "875deda",
-      "push": "af67d8e4c42efba522ddc810a1d832505dbb8b5b"
+      "verified": "Run 21 PASS, failures=0 (all 15 identity checks + all U7 checks, no crash). ControlTest.exe 280120 B sha256 72c7f21049484d6b2a492317cff9112d2305f4f234233650704d598a78847e5d, hash-verified on the PC. Record test/ControlTest/PC-RUN-U8-20261212.md (runs 1-21). Per-window AppId read-back from .NET is a verified interop limitation (VT_EMPTY for accepted writes; GetValue pointer AVs on any touch, runs 11-13, 15, 17-20); acceptance is the WRITE (window-props ALL OK) plus process AppId, shortcut byte search, icon, probes G/I. Production form is the U8-1 batch (one session, AppId first, SetPropNoFree, Commit); icon in OnHandleCreated, properties in OnShown (once)."
     },
     {
+      "commit": "75c7090",
       "id": "U8-3",
       "name": "Stage U8 exe + .ico to the PC (direct overwrite, terminal not running)",
+      "push": "7b8ebb8e9a0e4a959dc37d17d6557d410e5b74ff",
       "status": "done",
-      "verified": "Tasklist confirmed LessRetardedPowershell.exe NOT running, so the exe went in directly (no .new.exe swap). Staged to C:/Users/llm_development/less-retarded-powershell/publish/: LessRetardedPowershell.exe 290938 B sha256 f56353e0c5b2d9e5671712719c5bc79861d9fd2d14e420469aed292f536079ef (fresh publish of U8-2 code, dotnet build 0 errors) and LessRetardedPowershell.ico 15820 B sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d, both hash-verified on the PC via certutil. GUI NOT launched. run.bat launches publish/LessRetardedPowershell.exe.",
-      "commit": "75c7090",
-      "push": "7b8ebb8e9a0e4a959dc37d17d6557d410e5b74ff"
+      "verified": "Tasklist confirmed LessRetardedPowershell.exe NOT running, so the exe went in directly (no .new.exe swap). Staged to C:/Users/llm_development/less-retarded-powershell/publish/: LessRetardedPowershell.exe 290938 B sha256 f56353e0c5b2d9e5671712719c5bc79861d9fd2d14e420469aed292f536079ef (fresh publish of U8-2 code, dotnet build 0 errors) and LessRetardedPowershell.ico 15820 B sha256 52e498f9ac7bc55c4744d64d3e76ec570beb5fc0e449537b3906ff6a3754da3d, both hash-verified on the PC via certutil. GUI NOT launched. run.bat launches publish/LessRetardedPowershell.exe."
     },
     {
+      "commit": "142c070",
       "id": "U9-1",
       "name": "Autostart implementation (StartupShortcut methods + CLI flags + toggle menu item)",
+      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6",
       "status": "done",
-      "verified": "TaskbarIdentity: StartupFolderOverride, StartupShortcutPath, ShortcutHasAppId (UTF-16 byte search), StartupShortcutExists (target + AppId), EnsureStartupShortcut (target = StartupTarget, idempotent), RemoveStartupShortcut, StartupTarget (maps LessRetardedPowershell.new.exe to canonical LessRetardedPowershell.exe). Program.Main handles --install-startup / --remove-startup before any UI, exit 0/1, result in identity.log. MainForm tab menu: checkable Start with Windows after Save Log As, behind a separator; checked = shortcut exists; click creates/deletes, check reverts on failure. App never re-creates the Startup shortcut on startup. VM build 0 errors.",
-      "commit": "142c070",
-      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6"
+      "verified": "TaskbarIdentity: StartupFolderOverride, StartupShortcutPath, ShortcutHasAppId (UTF-16 byte search), StartupShortcutExists (target + AppId), EnsureStartupShortcut (target = StartupTarget, idempotent), RemoveStartupShortcut, StartupTarget (maps LessRetardedPowershell.new.exe to canonical LessRetardedPowershell.exe). Program.Main handles --install-startup / --remove-startup before any UI, exit 0/1, result in identity.log. MainForm tab menu: checkable Start with Windows after Save Log As, behind a separator; checked = shortcut exists; click creates/deletes, check reverts on failure. App never re-creates the Startup shortcut on startup. VM build 0 errors."
     },
     {
+      "commit": "142c070",
       "id": "U9-2",
       "name": "Autostart verify (ControlTest Phase G, 13 startup checks, temp-folder override; PC run PASS)",
+      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6",
       "status": "done",
-      "verified": "ControlTest Phase G PASS, failures=0 (ControlTest.exe sha256 3bcb79c6ca28914d7eaab447fd6ef75dd861f885d2fd4eaa4db9ba8c868c0012, hash-verified on PC). 13/13 startup checks: no shortcut initially, Ensure creates, Exists true, .lnk exists with target = this exe and AppId bytes present, Remove deletes, Exists false, .lnk gone, Remove idempotent, Ensure re-creates, Exists true, identity.log records a startup-shortcut step. First U9-2 run failed window-props ALL OK (SetPropNoFree variant failed relaunch-icon SetValue 0x80070008); reverted to run-21 SetProp form and it passed. No-free variant is dead.",
-      "commit": "142c070",
-      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6"
+      "verified": "ControlTest Phase G PASS, failures=0 (ControlTest.exe sha256 3bcb79c6ca28914d7eaab447fd6ef75dd861f885d2fd4eaa4db9ba8c868c0012, hash-verified on PC). 13/13 startup checks: no shortcut initially, Ensure creates, Exists true, .lnk exists with target = this exe and AppId bytes present, Remove deletes, Exists false, .lnk gone, Remove idempotent, Ensure re-creates, Exists true, identity.log records a startup-shortcut step. First U9-2 run failed window-props ALL OK (SetPropNoFree variant failed relaunch-icon SetValue 0x80070008); reverted to run-21 SetProp form and it passed. No-free variant is dead."
     },
     {
+      "commit": "142c070",
       "id": "U9-3",
       "name": "Stage U9 exe as .new.exe (terminal running) + run --install-startup + verify real Startup shortcut",
+      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6",
       "status": "done",
-      "verified": "Terminal running (PID 19648, U8 build), so staged as LessRetardedPowershell.new.exe 292986 B sha256 11bfbdf1db0fd9399333f89057ccb006f93dfb30b363e74636c24d381d706b1e, hash-verified on PC. Ran LessRetardedPowershell.new.exe --install-startup, exit 0, no UI. Real Startup shortcut verified: C:/Users/llm_development/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/Less Retarded Powershell.lnk (2491 bytes), target = C:/Users/llm_development/less-retarded-powershell/publish/LessRetardedPowershell.exe (canonical, not .new.exe), AppUserModelID bytes present in file. Swap step pending: Penny closes the terminal, .new.exe moves over .exe; then autostart works on next login. Removal: delete the Startup shortcut, or uncheck Start with Windows in the tab menu, or run --remove-startup.",
-      "commit": "142c070",
-      "push": "2844498358fbf07fa892e0c98fb7db83867f6cd6"
+      "verified": "Terminal running (PID 19648, U8 build), so staged as LessRetardedPowershell.new.exe 292986 B sha256 11bfbdf1db0fd9399333f89057ccb006f93dfb30b363e74636c24d381d706b1e, hash-verified on PC. Ran LessRetardedPowershell.new.exe --install-startup, exit 0, no UI. Real Startup shortcut verified: C:/Users/llm_development/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/Less Retarded Powershell.lnk (2491 bytes), target = C:/Users/llm_development/less-retarded-powershell/publish/LessRetardedPowershell.exe (canonical, not .new.exe), AppUserModelID bytes present in file. Swap step pending: Penny closes the terminal, .new.exe moves over .exe; then autostart works on next login. Removal: delete the Startup shortcut, or uncheck Start with Windows in the tab menu, or run --remove-startup."
     },
     {
+      "commit": "5dc26bc7",
       "id": "U10",
       "name": "Icon recolour: fuchsia tile, yellow prompt mark (Penny Dec 13 2026)",
+      "push": "5dc26bc7171c130588736ba117b1abc1d9b25a4b",
       "status": "done",
-      "verified": "make-icon.py recoloured (TILE_FILL 255,0,255 fuchsia; MARK 255,255,0 yellow; white hairline kept); generator re-run reproduces .ico 12222 B, 7 sizes (16/24/32/48/64/128/256), sha256 77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1; .b64 16511 bytes. 256 px + 48 px previews viewed: fuchsia tile, yellow '>_' mark. PC staging NOT done: pull + build-publish.bat + swap on close still pending; U9 autostart swap also still pending, one close covers both. Pushed Dec 13 2026 ~04:19 EST as 5dc26bc7 (make-icon.py + .b64 + PLAN.md).",
-      "commit": "5dc26bc7",
-      "push": "5dc26bc7171c130588736ba117b1abc1d9b25a4b"
+      "verified": "make-icon.py recoloured (TILE_FILL 255,0,255 fuchsia; MARK 255,255,0 yellow; white hairline kept); generator re-run reproduces .ico 12222 B, 7 sizes (16/24/32/48/64/128/256), sha256 77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1; .b64 16511 bytes. 256 px + 48 px previews viewed: fuchsia tile, yellow '>_' mark. PC staging NOT done: pull + build-publish.bat + swap on close still pending; U9 autostart swap also still pending, one close covers both. Pushed Dec 13 2026 ~04:19 EST as 5dc26bc7 (make-icon.py + .b64 + PLAN.md)."
     },
     {
+      "commit": "pending-push",
       "id": "U10-1",
       "name": "Fix NU1301 build failure (missing VS fallback folder) + stage U10 exe as .new.exe",
+      "push": "pending-push",
       "status": "done",
-      "verified": "Cause verified: NU1301 names C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages, the VS fallback folder from machine-wide Microsoft.VisualStudio.FallbackLocation.config; folder deleted in Dec 12-13 disk cleanup (global .nuget cache also gone); csproj has zero PackageReferences so no package comes from it. Fix: recreated folder empty. --ignore-failed-sources TESTED and FAILED (same NU1301, Dec 13 04:35 EST) \u2014 not used. Fresh publish 04:36 EST succeeded (restore 1.92s, 0 errors). Staged publish\\LessRetardedPowershell.new.exe 281831 B sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552 (matches publish-tmp build hash) and publish\\LessRetardedPowershell.ico 12222 B sha256 77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1 (new fuchsia). src .ico was already new (decoded 04:32 AM), no delete needed. Terminal PID 58476 still running, not killed. Swap pending: Penny closes terminal, .new.exe moves over .exe (also covers pending U9 autostart swap). Temp dirs removed.",
-      "commit": "pending-push",
-      "push": "pending-push"
+      "verified": "Cause verified: NU1301 names C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages, the VS fallback folder from machine-wide Microsoft.VisualStudio.FallbackLocation.config; folder deleted in Dec 12-13 disk cleanup (global .nuget cache also gone); csproj has zero PackageReferences so no package comes from it. Fix: recreated folder empty. --ignore-failed-sources TESTED and FAILED (same NU1301, Dec 13 04:35 EST) \u2014 not used. Fresh publish 04:36 EST succeeded (restore 1.92s, 0 errors). Staged publish\\LessRetardedPowershell.new.exe 281831 B sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552 (matches publish-tmp build hash) and publish\\LessRetardedPowershell.ico 12222 B sha256 77b19032786f5074201daca46c5871c0e2485946ce9caf9445b01561d381c8b1 (new fuchsia). src .ico was already new (decoded 04:32 AM), no delete needed. Terminal PID 58476 still running, not killed. Swap pending: Penny closes terminal, .new.exe moves over .exe (also covers pending U9 autostart swap). Temp dirs removed."
     },
     {
+      "commit": "4dd40b9",
       "id": "U11",
       "name": "Rainbow prompt starts bright yellow instead of red (Penny Dec 13 2026)",
+      "push": "4dd40b92c9d430c7af8efea871f5ce6462f5b939",
       "status": "done-staged-swap-pending",
-      "verified": "TerminalControl._rainbowIndex starts at 1 so first prompt is yellow #FFFF00. Palette/order unchanged: yellow, green, cyan, blue, magenta, red, orange, wrap. Red returns as sixth prompt; no palette redesign. ControlTest expected sequence rotated. VM app build 0 warnings 0 errors; ControlTest build 0 warnings 0 errors; sequence check PASS 10/10. PC terminal was running at probe and was not killed; PC build/staging pending after push. Pushed 4dd40b92c9d430c7af8efea871f5ce6462f5b939, verified GitHub main head. PC fast-forwarded to 4dd40b9. PC publish to publish-tmp-u11-20261213 succeeded; PC ControlTest build 0 warnings 0 errors. Staged only publish\\\\LessRetardedPowershell.new.exe 281831 B sha256 d297ef5c5d64fab4b7a117671c0bbd830d5631ecae27ffd37dd50cb8183be433, exact match to temp build. Running canonical exe unchanged sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552. Terminal and UnrealEditor not killed; no app launched. Not live yet: close-and-swap pending.",
-      "commit": "4dd40b9",
-      "push": "4dd40b92c9d430c7af8efea871f5ce6462f5b939"
+      "verified": "TerminalControl._rainbowIndex starts at 1 so first prompt is yellow #FFFF00. Palette/order unchanged: yellow, green, cyan, blue, magenta, red, orange, wrap. Red returns as sixth prompt; no palette redesign. ControlTest expected sequence rotated. VM app build 0 warnings 0 errors; ControlTest build 0 warnings 0 errors; sequence check PASS 10/10. PC terminal was running at probe and was not killed; PC build/staging pending after push. Pushed 4dd40b92c9d430c7af8efea871f5ce6462f5b939, verified GitHub main head. PC fast-forwarded to 4dd40b9. PC publish to publish-tmp-u11-20261213 succeeded; PC ControlTest build 0 warnings 0 errors. Staged only publish\\\\LessRetardedPowershell.new.exe 281831 B sha256 d297ef5c5d64fab4b7a117671c0bbd830d5631ecae27ffd37dd50cb8183be433, exact match to temp build. Running canonical exe unchanged sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552. Terminal and UnrealEditor not killed; no app launched. Not live yet: close-and-swap pending."
     },
     {
+      "commit": "159117d",
       "id": "U12",
       "name": "cls / clear / Clear-Host work in pipe mode (Penny Dec 14 2026)",
+      "push": "159117d3e747a2a2f35a98564df111f7857c3768",
       "status": "done_verified_staged_as_new_exe",
-      "verified": "Root cause proven by byte-exact PC pipe probe: stock Clear-Host emits zero bytes to redirected stdout; parser already handled erase-display. Session Clear-Host override writes ESC[2J ESC[H; cls/clear/Clear-Host probe-proven. EraseDisplay 2/3 archives cleared screen into scrollback and logs each line once; no VT sequence destroys scrollback, Ctrl+A whole session and per-tab log preserved. VM build 0 warnings 0 errors. ClsTest PC run Dec 14 03:35:54 EST PASS 18/18, exit 0; record test/ClsTest/PC-RUN-U12-20261214.md. U11 yellow-first prompt in same source. Terminal/UnrealEditor not killed. Code pushed 159117d3e747a2a2f35a98564df111f7857c3768, remote-verified, PC fast-forwarded. PC publish staged publish\\LessRetardedPowershell.new.exe 282343 B sha256 8420fb761e31c4ab2c4cb281485be720df5d345c49804b5481ef82def58653ff exact temp-build match; includes U11 yellow-first. Canonical exe unchanged 281831 B sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552. Terminal PID 12176 and UnrealEditor PID 23664 not killed; no GUI launched. Not live yet: close-and-swap pending.",
-      "commit": "159117d",
-      "push": "159117d3e747a2a2f35a98564df111f7857c3768"
+      "verified": "Root cause proven by byte-exact PC pipe probe: stock Clear-Host emits zero bytes to redirected stdout; parser already handled erase-display. Session Clear-Host override writes ESC[2J ESC[H; cls/clear/Clear-Host probe-proven. EraseDisplay 2/3 archives cleared screen into scrollback and logs each line once; no VT sequence destroys scrollback, Ctrl+A whole session and per-tab log preserved. VM build 0 warnings 0 errors. ClsTest PC run Dec 14 03:35:54 EST PASS 18/18, exit 0; record test/ClsTest/PC-RUN-U12-20261214.md. U11 yellow-first prompt in same source. Terminal/UnrealEditor not killed. Code pushed 159117d3e747a2a2f35a98564df111f7857c3768, remote-verified, PC fast-forwarded. PC publish staged publish\\LessRetardedPowershell.new.exe 282343 B sha256 8420fb761e31c4ab2c4cb281485be720df5d345c49804b5481ef82def58653ff exact temp-build match; includes U11 yellow-first. Canonical exe unchanged 281831 B sha256 83e1530f1ba1b67fe5087df1e6bd7e7eab9a79f0b1f94ce7a8a20e5c3e7a4552. Terminal PID 12176 and UnrealEditor PID 23664 not killed; no GUI launched. Not live yet: close-and-swap pending."
     },
     {
+      "commit": "d027ddd",
       "id": "U15",
       "name": "folder picker CD button (Penny Dec 14 2026)",
+      "push": "d027ddd1dcc29bf29a6a168b5b1cdcd180b3722b",
       "status": "done_verified_pushed_click_U",
-      "verified": "VM and PC builds 0 warnings 0 errors. FolderTest PC 11/11 real pwsh spaces/apostrophe/brackets/dollar, busy and partial-line refusal, DirectoryChanged, Ctrl+A. Native dialog not opened in test. Running terminal left alone.",
-      "commit": "d027ddd",
-      "push": "d027ddd1dcc29bf29a6a168b5b1cdcd180b3722b"
+      "verified": "VM and PC builds 0 warnings 0 errors. FolderTest PC 11/11 real pwsh spaces/apostrophe/brackets/dollar, busy and partial-line refusal, DirectoryChanged, Ctrl+A. Native dialog not opened in test. Running terminal left alone."
     },
     {
+      "commit": "pending-push",
       "id": "U16",
       "name": "dead tab restart, rename dialog layout, duplicate numbering (Penny Dec 14 2026)",
+      "push": "pending-push",
       "status": "done_verified_click_U",
-      "verified": "VM builds 0 warnings 0 errors. PC DeadTabTest 21/21 real pwsh hidden: no auto loop, Enter and Ctrl+Shift+C restart same directory, scrollback/history/log kept, dialog controls fully inside 408x182 client, finn-game (1)/(2) numbering. Running terminal left alone.",
-      "commit": "pending-push",
-      "push": "pending-push"
+      "verified": "VM builds 0 warnings 0 errors. PC DeadTabTest 21/21 real pwsh hidden: no auto loop, Enter and Ctrl+Shift+C restart same directory, scrollback/history/log kept, dialog controls fully inside 408x182 client, finn-game (1)/(2) numbering. Running terminal left alone."
     },
     {
+      "commit": "pending-push",
       "id": "U17",
       "name": "command-block colors, bright pink, sky default (Penny Dec 14 2026)",
+      "push": "pending-push",
       "status": "done_verified_click_U",
-      "verified": "VM app/ColorTest/ControlTest builds 0 warnings 0 errors. PC ColorTest 20/20 real pwsh hidden: exact palette, sky unattached, typed and multiline output match prompt, explicit ANSI preserved and reset to block, blank Enter, wrapping, pink block, cls, colored scrollback, plain Ctrl+A/log. Running terminal left alone.",
-      "commit": "pending-push",
-      "push": "pending-push"
+      "verified": "VM app/ColorTest/ControlTest builds 0 warnings 0 errors. PC ColorTest 20/20 real pwsh hidden: exact palette, sky unattached, typed and multiline output match prompt, explicit ANSI preserved and reset to block, blank Enter, wrapping, pink block, cls, colored scrollback, plain Ctrl+A/log. Running terminal left alone."
     },
     {
+      "commit": "pending-push",
       "id": "U18",
       "name": "22-step solid and pattern command-block cycle (Penny Dec 14 2026)",
+      "push": "pending-push",
       "status": "done_verified_click_U",
-      "verified": "VM app/ColorTest/ControlTest builds 0 warnings 0 errors. PC ColorTest 21/21 real pwsh hidden, 9x19 cells: 7 solids with periwinkle 8FA8FF, 15 patterns, yellow repeat on prompt 23, typed/multiline/wrapped output, ANSI and reset, cls/scrollback, plain Ctrl+A/log, every pattern at least two visible glyph colors, 5000 cached draws 121 ms, proof sheet actual plus 3x. Running terminal left alone.",
+      "verified": "VM app/ColorTest/ControlTest builds 0 warnings 0 errors. PC ColorTest 21/21 real pwsh hidden, 9x19 cells: 7 solids with periwinkle 8FA8FF, 15 patterns, yellow repeat on prompt 23, typed/multiline/wrapped output, ANSI and reset, cls/scrollback, plain Ctrl+A/log, every pattern at least two visible glyph colors, 5000 cached draws 121 ms, proof sheet actual plus 3x. Running terminal left alone."
+    },
+    {
       "commit": "pending-push",
-      "push": "pending-push"
+      "id": "U19",
+      "name": "per-tab persistent history (Penny Dec 14 2026)",
+      "push": "pending-push",
+      "status": "done_verified_click_U",
+      "verified": "VM app build 0 warnings 0 errors; StoreTest PASS. PC HistoryTest 27/27 exit 0, exe 270392 B SHA256 19612eb667c791a7fdc9d361396bf2df81e936d2e8782599cc2b8fa03aa98516, real pwsh hidden, exact coding run.bat to cloud-fastlane regression. Migration: 5 tabs, 39 shared lines, 51 logs, no stable identity; existing tabs start clean, legacy history.txt untouched. Running terminal left alone."
     }
   ],
-  "pwsh_switch": {
-    "authorized": "Penny Dec 12 ~08:23 EST (Yes, switch the terminal to pwsh 7)",
-    "build": "dotnet build 0 errors 0 warnings; dotnet publish LessRetardedPowershell.exe 201338 B (same size as fix-round build by coincidence; embedded DLL is new \u2014 UTF-16 strings prove pwsh.exe command line + powershell.exe fallback present). MsConPtyTest 164302 B with MARKER_PWSH present.",
-    "change": "TerminalControl.ResolveShellCommand() prefers pwsh.exe (standard folder C:\\Program Files\\PowerShell\\7 checked first, then PATH), falls back to powershell.exe 5.1 only when pwsh is absent. MainForm dead const updated to pwsh.exe. MsConPtyTest gains pwsh mode (marker MARKER_PWSH).",
-    "road": "DOWN at last check ~08:24 EST (3x 502 TUNNEL-DOWN). Ship + headless pwsh test pending; retry with backoff.",
-    "sha256_app": "b49a46674902261b00886d6b1b7af5f2576282bf04480260bcaac029f647ac17",
-    "sha256_mstest": "bba5681799e382187f7849bac3da73fb4966097cc35f22c833e32164df5a839b",
-    "status": "built on VM, PUSHED to remote main 9c88b5c1, STAGED on PC 08:34 EST (201338 B, sha256 b49a4667 exact match). HEADLESS TEST DISPROVES THE FIX: MsConPtyTest pwsh run 1 zero bytes + child crashed 0xC0000005, run 2 zero bytes + child alive (STILL_ACTIVE). pwsh.exe 7.5.4 at C:\\Program Files\\PowerShell\\7\\pwsh.exe (295456 B) confirmed on PC.",
-    "verdict": "DISPROVEN Dec 12 ~08:37-08:38 EST. Child shell is not the variable; the console host is. WezTerm OpenConsole works; inbox conhost fails for all three shells. Record: test/ConPtyTest/PC-RUN-MS-SAMPLE-PWSH-20261212.md. Remaining: O1 update/rollback, O2 AMSI test, O4 MS report, O5 sfc/DISM, O6 ProcMon, or pipe-fallback mode \u2014 all need Penny\u2019s word."
-  },
-  "bundled_conpty_test": {
-    "authorized": "Penny Dec 12 ~08:47 EST (Bundle WezTerm's ConPTY fix)",
-    "build": "MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9; bundled mode loads conpty.dll from beside the exe, refuses to run if missing (exit 2); SetErrorMode SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX first in Main.",
-    "files_on_pc": "C:\\Users\\llm_development\\conpty-test-ms\\: MsConPtyTest.exe 166350 B sha256-verified; conpty.dll 119608 B sha256 e971856f, Authenticode Valid; OpenConsole.exe 1089336 B sha256 b17e48b0, Authenticode Valid.",
-    "record": "test/ConPtyTest/PC-RUN-BUNDLED-CONPTY-20261212.md",
-    "run1": "~09:01 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok hPC=46682032, child pid 4728, AFTER-5S bytes=0, AFTER-WRITE bytes=0, child exit 3221225794 (0xC0000005).",
-    "run2": "~09:02 EST: identical \u2014 child pid 49360, zero bytes both checks, exit 3221225794 (0xC0000005).",
-    "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either \u2014 inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run \u2014 SetErrorMode suppression worked.",
-    "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done."
-  },
   "wezterm_conpty": {
     "authorized": "Penny Dec 12 ~09:22 EST (yes please, copy exactly what WezTerm is using)",
-    "wezterm_version": "20250725-073938-dd6e5bd2",
-    "wezterm_dir": "C:\\Program Files\\WezTerm",
     "conpty_dll": {
+      "authenticode": "Valid",
       "bytes": 109104,
+      "dated": "07/30/2025 02:44 AM",
       "file_version": "1.22.2502.04002",
-      "sha256": "375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777",
-      "authenticode": "Valid",
-      "dated": "07/30/2025 02:44 AM"
+      "sha256": "375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777"
     },
-    "openconsole_exe": {
-      "bytes": 1153064,
-      "file_version": "1.22.2502.04002",
-      "sha256": "55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4",
-      "authenticode": "Valid",
-      "dated": "07/30/2025 02:44 AM"
-    },
-    "nuget_note": "NuGet Microsoft.Windows.Console.ConPTY version list starts at 1.24.260303001 \u2014 no 1.22.x was ever published, so her WezTerm install is the only source for the exact files.",
     "identify_status": "done Dec 12 ~09:23 EST, read-only probes only",
+    "nuget_note": "NuGet Microsoft.Windows.Console.ConPTY version list starts at 1.24.260303001 \u2014 no 1.22.x was ever published, so her WezTerm install is the only source for the exact files.",
+    "openconsole_exe": {
+      "authenticode": "Valid",
+      "bytes": 1153064,
+      "dated": "07/30/2025 02:44 AM",
+      "file_version": "1.22.2502.04002",
+      "sha256": "55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4"
+    },
     "swapin_status": "done Dec 12 ~09:29 EST: WezTerm-exact files landed on VM and hash-verified (conpty.dll 109104 B sha256 375bfb04, OpenConsole.exe 1153064 B sha256 55b18996); README.md rewritten with WezTerm-exact source, versions, sizes, hashes, no-NuGet note, copy command, 1.25.x-disproof history; fetch-conpty.sh rewritten as verify-only (no downloads; 1.22.x was never published on NuGet) and verified OK on VM. Binaries NOT committed (push path rejects binary content). Chunk sources preserved at /tmp/wezterm-exact/ (conpty.dll.b64, OpenConsole.exe.b64, extract_chunk.py); .b64 files remain on her PC at C:\\Users\\llm_development\\wezterm-conpty\\ (harmless). Resume after Penny 09:39 EST plain-words go-ahead despite the execution-risk flag on the working files. Pushed Dec 12 ~09:43 EST: local 8944afd, remote 8801d649.",
     "swapin_verified": "VM: native/conpty/conpty.dll 109104 B sha256 375bfb0479b6c53836ab307e3f9fd17bedbd733f2e9690943d0f12e72fb80777; native/conpty/OpenConsole.exe 1153064 B sha256 55b18996761c88c351820e82508e05ab0ec2194aeead20724fdfaeedec076ef4; fetch-conpty.sh verify run exit 0, ASCII clean.",
     "test": {
       "authorized": "Penny Dec 12 ~09:39 EST (plain-words go-ahead to finish the swap despite the execution-risk flag)",
-      "tool": "MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9, bundled mode, SetErrorMode first; zero shared code with the app.",
       "host_files_on_pc": "conpty-test-ms: conpty.dll 109104 B sha256 375bfb04 + OpenConsole.exe 1153064 B sha256 55b18996, both WezTerm 1.22.2502.04002, hash-verified on PC after copy from publish.",
-      "staged_app": "publish on PC: LessRetardedPowershell.exe 203386 B sha256 fb6ecce36293bae441ecfd3caf722527a4df20945bbe192240e71b253d0d7089 (fresh VM rebuild, bundled-loader strings present); conpty.dll + OpenConsole.exe WezTerm-exact, hash-verified. NOT a fix.",
+      "record": "test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md",
       "run1": "~09:44 EST: CONPTY-HOST bundled-conpty.dll, CreatePseudoConsole ok hPC=46981872, child pid 49788, AFTER-5S bytes=0, AFTER-WRITE bytes=0, child exit 3221225794 (0xC0000005).",
       "run2": "~09:45 EST: identical, child pid 50292, zero bytes both checks, exit 3221225794 (0xC0000005).",
-      "verdict": "DISPROVEN Dec 12 ~09:45 EST. WezTerm-exact 1.22.x host fails identically to inbox conhost and bundled 1.25.x. Console host is NOT the variable and host AGE is not the variable. Break is deeper than the host. Remaining difference is how WezTerm drives the host (its own PTY session setup / child spawn path / environment) vs CreatePseudoConsole + CreateProcess. No fault dialog either run; SetErrorMode suppression worked.",
-      "record": "test/ConPtyTest/PC-RUN-WEZTERM-EXACT-20261212.md"
-    }
-  },
-  "pipe_fallback": {
-    "authorized": "Penny Dec 12 ~09:47 EST (the main thing I want is just to be able to copy paste ... let's do this pipe fallback mode)",
-    "design": "No ConPTY at all. PipeSession spawns pwsh.exe (powershell 5.1 fallback) with stdin/stdout/stderr on anonymous pipes; stdout AND stderr share one pipe so error records stay visible. Child gets its own hidden console (CREATE_NEW_CONSOLE + SW_HIDE) purely so Break can deliver a real Ctrl-C event via AttachConsole + GenerateConsoleCtrlEvent. If that fails, fallback is kill-and-respawn (loses shell state). Same public surface as ConPtySession (Start/OutputStream/Write/WriteText/Resize/GetExitCode/Dispose) plus Break()/Respawn() and a Generation counter so a reader can tell a respawn from a real exit.",
-    "tradeoffs": "No real console: full-screen TUIs, hidden-input password prompts, and anything calling console APIs directly cannot run. No PSReadLine: the app does its own line editing (local echo, history; completion NOT available). No shell prompt in pipe mode: the app prints its own PS> prompt (or renders the prompt the shell prompt function emits).",
-    "unit1": "done Dec 12 ~09:54 EST: PipeSession.cs + test/PipeTest/ (links PipeSession.cs; two variants plain + app startup command line; break test Start-Sleep 30 + Break + echo-back). Build 0 errors 0 warnings. PipeTest.exe 166838 B sha256 0dac1b818e1682dfce289228162e766360d1ed44e07d56999b2c012df752b024. App exe republished 206458 B sha256 c5008166516ea3a7794b48056db13eea285bc968aef13cf2a84c284fa677c990 (PipeSession compiled in, TerminalControl still on ConPtySession until Unit 3). Local d9942a8, remote b07f5ddd49e6cdda92253aca95d32d15b9b27f0a.",
-    "unit2": "done Dec 12 ~09:56 EST: PipeTest.exe 166838 B shipped to C:\\Users\\llm_development\\pipe-test\\ (75 chunks, dir + certutil sha256 verified exact), headless run EXIT 0 in ~29 s. VERDICT: PIPE MODE WORKS. Variant A + B: marker=True location=True stderr=True ansi=True prompt=True; exit code 0. Surprises: shell prints its own prompt (PS <cwd>> ) and echoes input lines, so Unit 3 must NOT print its own prompt or echo locally. Break INCONCLUSIVE: BREAK-RESULT=Killed (harness is a console app so AttachConsole fails); respawn worked (new pid 50244) but the harness never restarted its reader, so after-break-marker=False proves nothing. Record test/ConPtyTest/PC-RUN-PIPE-20261212.md. C: free ~9.7 GiB at ship time.",
-    "unit2b": "done Dec 12 ~10:00 EST: PipeSession gains optional withConsole=false start + SetConsoleCtrlHandler swallow handler installed in Break() before AttachConsole (a Ctrl-C event is delivered to every process attached to the child console, including the caller). PipeTest gains: restartable reader (StartReader), FreeConsole + CancelKeyPress swallow before the Break test, byte-by-byte probe (per-byte echo? backspace 0x7f? Up arrow ESC [ A?), and a no-console variant. Build 0 errors 0 warnings. PipeTest.exe 170422 B sha256 89760d7e1092952f7fa6e2f77ff7ea44c672f750f5d83aaa0dfab48841ad45b8. Local a7acfec, remote 2b9ab9828ec3b99ffc6326046ed356223d6e52df.",
-    "unit2b_run": "probe run Dec 12 ~10:02 EST, PipeTest 170422 B sha256 89760d7e, EXIT 0 ~50 s. Variants A/B re-ran identically (all True). Break: FREECONSOLE=True, BREAK-RESULT=CtrlCEventSent, but NO new prompt and the queued echo never executed in 4 s; exit 259 (still alive). Event unproven; kill+respawn fallback proven in run 1. Probe: per-byte echo confirmed (41/42/43/44 bytes); backspace 0x7f echoed literally and executed as echo<DEL> (command not recognized); Up arrow ESC [ A echoed literally and executed as <ESC>[A (command not recognized). Variant D no-console: profile BufferSize 200,3000 and WindowSize 150 sets throw SetValueInvocationException (1543 B red errors at startup); everything else works. Hidden console REQUIRED for profile compatibility. Orphaned pwsh pid 51720 (30 s sleep + queued echo + exit) exits on its own. Record PC-RUN-PIPE-20261212.md (probe section appended).",
-    "unit3_run": "Unit 3 built Dec 12 ~10:07 EST: TerminalControl.cs rewired (PipeSession field, local input buffer + echo, DetectPrompt on shell PS prompt, StripEcho byte-exact, DoBreak + 2.5 s escalation timer, respawn-aware ReaderLoop), PipeSession.Respawn kills a live shell first + bumps Generation BEFORE teardown (race fix), MainForm shell-command copy synced, ConPty.cs retained unused. Build 0 errors 0 warnings.",
-    "unit3b_run": "ControlTest run 2 Dec 12 ~10:17 EST: VERDICT PASS, 8/8 checks, failures=0. ControlTest.exe 208440 B sha256 4be9d61906814b98e4f96585cde4700b23fe348767e8c70ee6ff157e54ee2186. 205 lines selected (scrollback included, visible ~45 rows), first line prompt, last line current prompt, exactly 4 prompt lines, marker + LINE_200 present, post-cd PS C:\\Users\\llm_development> present, clipboard == selected (2144 chars). Run 1 (10:14 EST, sha 3ac049d1) had 1 FAIL: harness asserted >=5 prompt lines; true count is 4 (bare prompt after cd becomes the command row once typed) \u2014 harness bug, not the app. Record PC-RUN-CONTROL-20261212.md. Road flapped twice, recovered on its own.",
-    "unit4_run": "Unit 4 staged Dec 12 ~10:24 EST: LessRetardedPowershell.exe 212090 B sha256 3690614706836441ac444da6318f148764e58e2a0fdf5abccc06deb5f631df80, C:\\Users\\llm_development\\less-retarded-powershell\\publish\\LessRetardedPowershell.exe, verified by dir + certutil -hashfile (exact match). GUI NEVER launched. Old WezTerm-exact conpty.dll + OpenConsole.exe still in publish\\, inert (app never loads them), left in place. C: free 9093177344 bytes at verify time."
+      "staged_app": "publish on PC: LessRetardedPowershell.exe 203386 B sha256 fb6ecce36293bae441ecfd3caf722527a4df20945bbe192240e71b253d0d7089 (fresh VM rebuild, bundled-loader strings present); conpty.dll + OpenConsole.exe WezTerm-exact, hash-verified. NOT a fix.",
+      "tool": "MsConPtyTest.exe 166350 B sha256 6a3fb8301380e7771c8de091d47d0bf6111a9a23fed564dd74fcb5069741e7f9, bundled mode, SetErrorMode first; zero shared code with the app.",
+      "verdict": "DISPROVEN Dec 12 ~09:45 EST. WezTerm-exact 1.22.x host fails identically to inbox conhost and bundled 1.25.x. Console host is NOT the variable and host AGE is not the variable. Break is deeper than the host. Remaining difference is how WezTerm drives the host (its own PTY session setup / child spawn path / environment) vs CreatePseudoConsole + CreateProcess. No fault dialog either run; SetErrorMode suppression worked."
+    },
+    "wezterm_dir": "C:\\Program Files\\WezTerm",
+    "wezterm_version": "20250725-073938-dd6e5bd2"
   }
 }

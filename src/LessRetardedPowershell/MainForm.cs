@@ -98,6 +98,7 @@ public sealed class MainForm : Form
     private readonly ToolTip _updateToolTip = new ToolTip();
     private TabPage? _tabMenuTarget;
     private readonly SessionStore _sessionStore;
+    private bool _restoringSession;
 
     public MainForm()
     {
@@ -308,14 +309,14 @@ public sealed class MainForm : Form
 
     private void NewTab()
     {
-        NewTab(null, "PowerShell");
+        NewTab(null, "PowerShell", Guid.NewGuid().ToString("D"));
     }
 
-    private TabPage NewTab(string? directory, string title)
+    private TabPage NewTab(string? directory, string title, string tabId)
     {
         var page = new TabPage(title);
         page.BackColor = Color.Fuchsia;
-        var term = new TerminalControl();
+        var term = new TerminalControl(tabId);
         if (directory != null)
             term.StartingDirectory = directory;
         term.Dock = DockStyle.Fill;
@@ -334,7 +335,8 @@ public sealed class MainForm : Form
         // Insert before the "+" tab, which always stays last.
         _tabs.TabPages.Insert(_tabs.TabPages.Count - 1, page);
         _tabs.SelectedTab = page;
-        SaveSession();
+        if (!_restoringSession)
+            SaveSession();
         return page;
     }
 
@@ -346,20 +348,31 @@ public sealed class MainForm : Form
     /// </summary>
     private void RestoreSession(SessionData saved)
     {
-        foreach (SessionTab tab in saved.Tabs)
+        _restoringSession = true;
+        try
         {
-            string title = tab.Title.Length > 0 ? tab.Title : "PowerShell";
-            if (tab.Directory.Length > 0 && Directory.Exists(tab.Directory))
+            foreach (SessionTab tab in saved.Tabs)
             {
-                NewTab(tab.Directory, title);
-                continue;
+                string title = tab.Title.Length > 0 ? tab.Title : "PowerShell";
+                if (tab.Directory.Length > 0 && Directory.Exists(tab.Directory))
+                {
+                    NewTab(tab.Directory, title, tab.Id);
+                    continue;
+                }
+                TabPage page = NewTab(null, title, tab.Id);
+                if (tab.Directory.Length == 0)
+                    continue;
+                TerminalControl? term = TabTerminal(page);
+                term?.AppendSessionNote("[session restore: directory not found, started in the default directory: " + tab.Directory + "]");
             }
-            TabPage page = NewTab(null, title);
-            if (tab.Directory.Length == 0)
-                continue;
-            TerminalControl? term = TabTerminal(page);
-            term?.AppendSessionNote("[session restore: directory not found, started in the default directory: " + tab.Directory + "]");
         }
+        finally
+        {
+            _restoringSession = false;
+        }
+        // One complete save, never a partial session during restore.
+        // This also persists GUIDs assigned to a pre-U19 session.
+        SaveSession();
     }
 
     /// <summary>
@@ -382,6 +395,7 @@ public sealed class MainForm : Form
                 dir = term.StartingDirectory ?? string.Empty;
             data.Tabs.Add(new SessionTab
             {
+                Id = term != null ? term.TabId : Guid.NewGuid().ToString("D"),
                 Directory = dir,
                 Title = SessionStore.StripExitedSuffix(page.Text)
             });
@@ -520,8 +534,9 @@ public sealed class MainForm : Form
 
     private void DuplicateTab(TabPage source)
     {
-        // Same directory and shared history, fresh session,
-        // numbered copy of the source title.
+        // Same directory, fresh session, numbered copy of the
+        // source title. U19: new stable identity seeded with a
+        // snapshot of source history, then fully independent.
         TerminalControl? term = TabTerminal(source);
         string? dir = term != null ? term.CurrentDirectory : null;
         if (string.IsNullOrEmpty(dir))
@@ -532,7 +547,13 @@ public sealed class MainForm : Form
             if (page != _plusTab)
                 titles.Add(page.Text);
         }
-        NewTab(dir, NextDuplicateTitle(source.Text, titles));
+        string duplicateId = Guid.NewGuid().ToString("D");
+        if (term != null)
+        {
+            new HistoryStore(AppPaths.AppDir, duplicateId)
+                .ReplaceAll(term.HistorySnapshot());
+        }
+        NewTab(dir, NextDuplicateTitle(source.Text, titles), duplicateId);
     }
 
     private void CloseTab(TabPage page)
@@ -562,7 +583,17 @@ public sealed class MainForm : Form
     private void Tabs_SelectedIndexChanged(object? sender, EventArgs e)
     {
         if (_tabs.SelectedTab == _plusTab)
+        {
             NewTab();
+            return;
+        }
+        // Activation owns the keyboard. Without this, focus can
+        // remain with the tab strip or prior control after a click,
+        // making Up look like it belongs to the wrong tab.
+        TabPage? page = _tabs.SelectedTab;
+        TerminalControl? term = page == null ? null : TabTerminal(page);
+        if (term != null && IsHandleCreated)
+            BeginInvoke(new Action(() => term.Focus()));
     }
 
     private void Tabs_DrawItem(object? sender, DrawItemEventArgs e)

@@ -51,8 +51,10 @@ internal static class Program
         Check(HistoryStore.Escape(string.Empty) == string.Empty, "escape empty stays empty");
 
         // History append + load round trip.
-        var history = new HistoryStore(root);
-        Check(history.Load().Count == 0, "history load with no file is empty");
+        string tabA = Guid.NewGuid().ToString("D");
+        File.WriteAllText(Path.Combine(root, "history.txt"), "legacy mixed command\n");
+        var history = new HistoryStore(root, tabA);
+        Check(history.Load().Count == 0, "new tab ignores legacy shared history and starts clean");
         history.Append("echo one");
         history.Append("cd C:\\Users\\llm_development");
         history.Append(tricky);
@@ -68,7 +70,7 @@ internal static class Program
         // History cap: 10,005 entries in, 10,000 out, oldest trimmed.
         string capRoot = Path.Combine(root, "cap");
         Directory.CreateDirectory(capRoot);
-        var capped = new HistoryStore(capRoot);
+        var capped = new HistoryStore(capRoot, Guid.NewGuid().ToString("D"));
         for (int i = 0; i < 10005; i++)
             capped.Append("cmd" + i);
         List<string> cappedLoad = capped.Load();
@@ -81,6 +83,12 @@ internal static class Program
         string[] fileLines = File.ReadAllLines(capped.HistoryPath);
         Check(fileLines.Length == HistoryStore.MaxEntries,
             "history file rewritten to 10000 lines after trim");
+
+        var other = new HistoryStore(root, Guid.NewGuid().ToString("D"));
+        Check(other.Load().Count == 0 && other.HistoryPath != history.HistoryPath,
+            "different tab GUID has a different empty history file");
+        Check(File.ReadAllText(Path.Combine(root, "history.txt")) == "legacy mixed command\n",
+            "legacy shared history untouched");
 
         // Session save + load round trip.
         var session = new SessionStore(root);
@@ -99,6 +107,9 @@ internal static class Program
         Check(back != null && back.Tabs[1].Directory == "C:\\Users\\llm_development\\finn-game"
             && back.Tabs[1].Title == "Fin game",
             "session second tab keeps directory and renamed title");
+        Check(back != null && back.Tabs.TrueForAll(t => Guid.TryParse(t.Id, out _))
+            && back.Tabs[0].Id != back.Tabs[1].Id && back.Tabs[1].Id != back.Tabs[2].Id,
+            "pre-U19 tabs get distinct GUIDs on load");
         string json = File.ReadAllText(session.SessionPath);
         Check(json.Contains("\"version\": 1") && json.Contains("\"directory\"")
             && json.Contains("\"title\""),

@@ -32,6 +32,10 @@ public static class AppPaths
 /// <summary>One tab in the saved session: where it runs, what it is called.</summary>
 public sealed class SessionTab
 {
+    // U19 stable identity. Title, order, and directory are all
+    // allowed to change; this GUID is what owns the tab history.
+    // Missing in pre-U19 session files and assigned on load.
+    public string Id { get; set; } = string.Empty;
     public string Directory { get; set; } = string.Empty;
     public string Title { get; set; } = "PowerShell";
 }
@@ -77,6 +81,23 @@ public sealed class SessionStore
             SessionData? data = JsonSerializer.Deserialize<SessionData>(json, JsonOptions);
             if (data == null || data.Version != 1 || data.Tabs == null)
                 return null;
+            // Pre-U19 tabs have no identity. Give each one a fresh
+            // GUID, and also repair invalid or duplicate IDs so two
+            // tabs can never share a history file. MainForm saves the
+            // completed session after restore, making these IDs stable
+            // from then on. No legacy command is attributed here.
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (SessionTab tab in data.Tabs)
+            {
+                if (!Guid.TryParse(tab.Id, out Guid parsed)
+                    || parsed == Guid.Empty
+                    || !used.Add(parsed.ToString("D")))
+                {
+                    parsed = Guid.NewGuid();
+                    used.Add(parsed.ToString("D"));
+                }
+                tab.Id = parsed.ToString("D");
+            }
             return data;
         }
         catch
@@ -118,13 +139,14 @@ public sealed class SessionStore
 }
 
 /// <summary>
-/// Persists command history to history.txt: one command per line,
-/// escaped so backslashes and line breaks inside a command survive
-/// the round trip. Appended live on every submit; capped at the most
-/// recent 10,000 entries on load (the file is rewritten if trimmed).
-/// The store is dumb on purpose: dedup (skip empty and consecutive
-/// duplicates) lives in TerminalControl.SubmitInputLine, next to the
-/// in-session history it already keeps.
+/// Persists one tab command history to histories/<tab-guid>.txt:
+/// one command per line, escaped so backslashes and line breaks
+/// inside a command survive the round trip. Appended live on every
+/// submit; capped at the most recent 10,000 entries on load (that
+/// tab file is rewritten if trimmed). The pre-U19 shared history.txt
+/// is deliberately never read or written here: it has no tab
+/// attribution, so seeding from it would recreate the bug. It stays
+/// untouched on disk. Dedup lives in TerminalControl.SubmitInputLine.
 /// </summary>
 public sealed class HistoryStore
 {
@@ -132,10 +154,15 @@ public sealed class HistoryStore
 
     private readonly string _historyPath;
 
-    public HistoryStore(string appDir)
+    public HistoryStore(string appDir, string tabId)
     {
-        _historyPath = Path.Combine(appDir, "history.txt");
+        if (!Guid.TryParse(tabId, out Guid parsed) || parsed == Guid.Empty)
+            parsed = Guid.NewGuid();
+        TabId = parsed.ToString("D");
+        _historyPath = Path.Combine(appDir, "histories", TabId + ".txt");
     }
+
+    public string TabId { get; }
 
     public string HistoryPath => _historyPath;
 
@@ -178,6 +205,19 @@ public sealed class HistoryStore
         }
     }
 
+    /// <summary>
+    /// Seed a newly duplicated tab with a snapshot of its source.
+    /// Called before the duplicate control exists; after that the
+    /// two files and in-memory lists diverge independently.
+    /// </summary>
+    public void ReplaceAll(IEnumerable<string> entries)
+    {
+        var copy = new List<string>(entries);
+        if (copy.Count > MaxEntries)
+            copy.RemoveRange(0, copy.Count - MaxEntries);
+        Rewrite(copy);
+    }
+
     private void Rewrite(List<string> entries)
     {
         try
@@ -188,6 +228,9 @@ public sealed class HistoryStore
                 sb.Append(Escape(entry));
                 sb.Append('\n');
             }
+            string? dir = Path.GetDirectoryName(_historyPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
             File.WriteAllText(_historyPath, sb.ToString(), Encoding.UTF8);
         }
         catch

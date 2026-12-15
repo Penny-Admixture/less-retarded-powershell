@@ -183,10 +183,10 @@ public sealed class TerminalControl : Control
     private int _historyIndex = -1;
     private string _historySaved = string.Empty;
 
-    // Persistent history: seeded from history.txt at construction,
-    // appended live on every submit. The store is created in the
-    // constructor; _history is the in-memory working copy that
-    // Up/Down cycle through.
+    // U19 persistent per-tab history: seeded only from this tab
+    // GUID file at construction, appended live on every submit.
+    // List, index, and saved partial line are all per-control, so
+    // another tab cannot change this tab list or cursor.
     private readonly HistoryStore _historyStore;
 
     // Current directory, parsed from the shell prompt ("PS <path>> ")
@@ -370,7 +370,15 @@ public sealed class TerminalControl : Control
     /// <summary>Raised after an exited shell is manually restarted.</summary>
     public event EventHandler? ProcessRestarted;
 
-    public TerminalControl()
+    public string TabId => _historyStore.TabId;
+
+    internal List<string> HistorySnapshot() => new List<string>(_history);
+
+    public TerminalControl() : this(Guid.NewGuid().ToString("D"))
+    {
+    }
+
+    public TerminalControl(string tabId)
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint
             | ControlStyles.UserPaint
@@ -418,10 +426,10 @@ public sealed class TerminalControl : Control
             _logWriter = null;
         }
 
-        // Persistent history: previous sessions' commands seed the
-        // Up/Down cycle, so Up after a restart walks them most recent
-        // first. The store caps at 10,000 on load.
-        _historyStore = new HistoryStore(AppPaths.AppDir);
+        // Persistent history for this stable tab identity only.
+        // A new GUID has no file and therefore starts clean. The
+        // legacy shared history.txt is never consulted.
+        _historyStore = new HistoryStore(AppPaths.AppDir, tabId);
         _history.AddRange(_historyStore.Load());
 
         for (int i = 0; i < _rows; i++)

@@ -51,6 +51,12 @@ of that:
   The typed command, default-colored output, and cursor use the
   prompt style. Explicit program ANSI colors still win.
   Unattached text is sky blue. Copy and logs stay plain text.
+- **History belongs to the tab.** Each tab has a stable identity
+  and its own persistent Up/Down history across rename, reorder,
+  restart, and dead-shell restart. A new tab starts clean. A
+  duplicate starts with a snapshot of the source, then diverges.
+  The old shared history file is left untouched and never used,
+  because its commands cannot be attributed to tabs reliably.
 - **Shell.** Windows PowerShell 5.1 by default. `pwsh` is a setting, not
   a requirement (later unit).
 
