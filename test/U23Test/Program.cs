@@ -91,7 +91,6 @@ internal static class Program
         List<TabPage> p = Pages(f);
         Check(p.Count == 2, "two restored tabs");
         double ratio = (double)Field(f, "_noteWidthRatio")!;
-        Console.WriteLine("DIAG client=" + f.ClientSize + " ratio=" + ratio);
         Check(Math.Abs(ratio - 0.40) < 0.02,
             "pre-U23 width migrates to about 40 percent note ratio");
         var panel = (Panel)Field(f, "_notePanel")!;
@@ -99,7 +98,6 @@ internal static class Program
             "divider lays out terminal about 60, note about 40");
         var title = (Label)Field(f, "_noteTitle")!;
         int topBar = (int)Call(f, "TopBarHeight")!;
-        Console.WriteLine("DIAG panel=" + panel.Width + " titleH=" + title.Height + " topBar=" + topBar + " tabRect=" + Tabs(f).GetTabRect(0));
         Check(title.Height == topBar && title.Height >= 30,
             "note title strip is full top-bar height, no clipping");
 
@@ -140,10 +138,17 @@ internal static class Program
         f.GetType().GetField("_tabMenuTarget",
             BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(f, p[0]);
+        var realMenu = (ContextMenuStrip)Call(f, "BuildTabMenu")!;
+        var labels = new List<string>();
+        foreach (ToolStripItem item in realMenu.Items)
+            labels.Add(item is ToolStripSeparator ? "|"
+                : item is ToolStripControlHost ? "SWATCHES" : item.Text);
+        Check(string.Join(",", labels) ==
+            "New Tab,Duplicate Tab,Close Tab,Rename,|,Open Log,Save Log As,|,SWATCHES,|,Start with Windows",
+            "swatches between dividers below Save Log As, above Start with Windows");
         var host = (ToolStripControlHost)Call(f, "BuildSwatchHost",
             new ContextMenuStrip())!;
         var swatches = (Panel)host.Control;
-        Console.WriteLine("DIAG swatches=" + swatches.Size);
         Check(swatches.Height == 2 * Math.Max(30, swatches.Width / 6 + 8)
             && swatches.Width / 6 < swatches.Height / 2,
             "swatches are two rows, taller than wide, clickable");
