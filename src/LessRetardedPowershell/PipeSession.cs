@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace LessRetardedPowershell;
@@ -28,8 +30,14 @@ namespace LessRetardedPowershell;
 ///   the shell's prompt function emits, when it emits one).
 /// - Break (Ctrl+Shift+C) is GenerateConsoleCtrlEvent against a
 ///   hidden console the child is given at spawn (CREATE_NEW_CONSOLE
-///   + SW_HIDE, so no window ever shows). If that fails, the
-///   fallback is kill-and-respawn, which loses shell state
+///   + SW_HIDE, so no window ever shows), sent by a throwaway
+///   helper copy of this exe (--send-ctrl-c). The GUI process
+///   itself NEVER AttachConsole's: U22 root cause was the app
+///   attaching to the shell console, receiving its own Ctrl-C
+///   event, and dying with every tab. The helper absorbs that
+///   risk alone; other tabs have separate consoles and are
+///   untouched. If the helper fails, the fallback is kill-and-
+///   respawn of this tab's shell only, which loses shell state
 ///   (variables, history, cwd) — the caller says so on screen.
 ///
 /// The public surface mirrors ConPtySession (Start / OutputStream /
@@ -141,6 +149,9 @@ internal sealed class PipeSession : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetConsoleCtrlHandler(ConsoleCtrlDelegate handler, bool add);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
 
     private static ConsoleCtrlDelegate? _ctrlHandler;
 
@@ -302,52 +313,24 @@ internal sealed class PipeSession : IDisposable
     }
 
     /// <summary>
-    /// Interrupt the running command. First choice: a real Ctrl-C
-    /// event to the child's hidden console, which keeps the session
-    /// alive (the shell stops the command and returns to the prompt).
-    /// Fallback: kill the shell outright. The session is then dead
-    /// and the caller must respawn it (variables, history, and cwd
-    /// are lost) — that cost is the caller's to report on screen.
+    /// Interrupt the running command in THIS tab only. A throwaway
+    /// helper copy of the current exe attaches to the child's
+    /// hidden console and sends a real Ctrl-C event, which keeps
+    /// the session alive (the shell stops the command and returns
+    /// to the prompt). The GUI process never attaches, so it can
+    /// never receive the event and die with all tabs (U22).
+    /// Fallback: kill this tab's shell outright. The session is
+    /// then dead and the caller must respawn it (variables,
+    /// history, and cwd are lost) - that cost is the caller's to
+    /// report on screen.
     /// </summary>
     public PipeBreakResult Break()
     {
         if (!IsRunning || _processHandle == IntPtr.Zero)
             return PipeBreakResult.Failed;
 
-        // Install the swallow handler FIRST: GenerateConsoleCtrlEvent
-        // delivers the event to every process attached to the child's
-        // console, including us once we AttachConsole. Without this
-        // handler the default action terminates the caller too.
-        if (_ctrlHandler == null)
-        {
-            _ctrlHandler = OnConsoleCtrl;
-            try { SetConsoleCtrlHandler(_ctrlHandler, true); } catch { }
-        }
-
-        bool attached = false;
-        try
-        {
-            attached = AttachConsole(_processId);
-        }
-        catch
-        {
-            attached = false;
-        }
-        if (attached)
-        {
-            try
-            {
-                if (GenerateConsoleCtrlEvent(CtrlCEvent, 0))
-                    return PipeBreakResult.CtrlCEventSent;
-            }
-            catch
-            {
-            }
-            finally
-            {
-                try { FreeConsole(); } catch { }
-            }
-        }
+        if (SendCtrlCViaHelper(_processId))
+            return PipeBreakResult.CtrlCEventSent;
 
         try
         {
@@ -358,6 +341,109 @@ internal sealed class PipeSession : IDisposable
         }
         TeardownProcess();
         return PipeBreakResult.Killed;
+    }
+
+    private static bool SendCtrlCViaHelper(int processId)
+    {
+        try
+        {
+            string exe = Environment.ProcessPath ?? string.Empty;
+            if (exe.Length == 0)
+                return false;
+            var start = new ProcessStartInfo(exe)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("--send-ctrl-c");
+            start.ArgumentList.Add(processId.ToString(CultureInfo.InvariantCulture));
+            using Process? helper = Process.Start(start);
+            if (helper == null)
+                return false;
+            if (!helper.WaitForExit(5000))
+            {
+                try { helper.Kill(); } catch { }
+                return false;
+            }
+            return helper.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Helper-process entry: --send-ctrl-c &lt;pid&gt;. Returns true
+    /// when the arg was present (exitCode then decides the process
+    /// exit code). This process is disposable: it detaches any
+    /// inherited console, installs a swallow handler, attaches to
+    /// the target shell's hidden console, sends Ctrl-C to that
+    /// console only, waits for delivery, and exits. Even if the
+    /// event kills this helper, the GUI and every tab survive.
+    /// </summary>
+    public static bool TryRunSendCtrlCArg(string[] args, out int exitCode)
+    {
+        exitCode = 1;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] != "--send-ctrl-c")
+                continue;
+            if (i + 1 >= args.Length
+                || !int.TryParse(args[i + 1], NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out int pid)
+                || pid <= 0)
+                return true;
+            exitCode = SendCtrlCToConsole(pid) ? 0 : 1;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool SendCtrlCToConsole(int processId)
+    {
+        // Ignore Ctrl-C in this helper FIRST. The documented
+        // SetConsoleCtrlHandler(NULL, TRUE) ignore proved necessary:
+        // a managed swallow handler alone let the helper die with
+        // STATUS_CONTROL_C_EXIT on Penny PC (BreakTest Dec 17 2026).
+        // The delegate handler stays as a second line, kept alive
+        // in a static field so the GC never collects it.
+        try { SetConsoleCtrlHandler(IntPtr.Zero, true); } catch { }
+        if (_ctrlHandler == null)
+        {
+            _ctrlHandler = OnConsoleCtrl;
+            try { SetConsoleCtrlHandler(_ctrlHandler, true); } catch { }
+        }
+        // Detach any inherited console: AttachConsole fails for a
+        // process that already has one.
+        try { FreeConsole(); } catch { }
+        bool attached = false;
+        try
+        {
+            attached = AttachConsole(processId);
+        }
+        catch
+        {
+            attached = false;
+        }
+        if (!attached)
+            return false;
+        try
+        {
+            bool sent = GenerateConsoleCtrlEvent(CtrlCEvent, 0);
+            // Delivery is asynchronous; stay attached briefly so
+            // the event lands before this helper exits.
+            Thread.Sleep(300);
+            return sent;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            try { FreeConsole(); } catch { }
+        }
     }
 
     /// <summary>

@@ -21,10 +21,11 @@ of that:
   kept in memory with no line cap, and is also appended live to a
   per-tab log file on disk, so the history survives until the disk or
   memory run out.
-- **Ctrl+C copies when there is a selection.** When there is no
-  selection, Ctrl+C sends the interrupt (break) to the shell, so you can
-  still stop a running command. This is the only sane reading of both
-  requirements.
+- **Ctrl+C is copy, always.** Break (interrupt the running command)
+  is Ctrl+Shift+C or Alt+C, and it interrupts only the current tab:
+  a throwaway helper process delivers the Ctrl-C event to that
+  tab shell console, so the window and other tabs can never be
+  killed by it (U22).
 - **Right-click NEVER pastes.** The right-click menu is context-sensitive:
   right-clicking ON or OVER selected text shows a menu with Copy and
   Select All. Right-clicking with NO selection (for example down at the

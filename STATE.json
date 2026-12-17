@@ -10,7 +10,7 @@
     "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done.",
     "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either \u2014 inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run \u2014 SetErrorMode suppression worked."
   },
-  "current_unit": "U21 per-tab sidecar note PC-verified 24/24 Dec 17 2026; pushed, click U to go live",
+  "current_unit": "U22 Ctrl+Shift+C helper-process break PC-verified 12/12 Dec 17 2026; pushed, click U to go live (also brings U21 note live)",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -417,6 +417,14 @@
       "push": "pushed named files only to Penny-Admixture/less-retarded-powershell main Dec 17 2026",
       "status": "done_verified_click_U",
       "verified": "VM app/NoteTest/HistoryTest build 0 warnings 0 errors; store logic 8/8 VM. PC NoteTest 24/24 exit 0 Dec 17 2026, exe 271910 B SHA256 7133424756fc105f2b572ce70028bf3fe81e0d8fd698ef393eecca9884caf9f4, real MainForm offscreen opacity 0, temp app dir. First run 14/24 harness defect (never-Shown form, no SelectedIndexChanged), OpenForm fixed, no app code changed. Running terminal untouched. Record test/NoteTest/PC-RUN-U21-20261217.md."
+    },
+    {
+      "commit": "pending-push",
+      "id": "U22",
+      "name": "Ctrl+Shift+C break helper process (Penny Dec 17 2026 14:41 EST)",
+      "push": "pending",
+      "status": "done_verified_click_U",
+      "verified": "PC BreakTest 12/12: sleep interrupted, same shell, other tab untouched, idle break safe, parent survived. VM app build 0/0. Record test/BreakTest/PC-RUN-U22-20261217.md."
     }
   ],
   "wezterm_conpty": {

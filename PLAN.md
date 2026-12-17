@@ -1194,3 +1194,22 @@ not retarded.
   never-Shown form, no SelectedIndexChanged; OpenForm fixed, no
   app code changed. Click U to go live. Record
   test/NoteTest/PC-RUN-U21-20261217.md.
+
+  U22 Dec 17, 2026: Ctrl+Shift+C break kills whole window fix.
+  Penny report 14:41 EST: break instantly killed entire window
+  and all tabs. Root cause: PipeSession.Break AttachConsole'd the
+  GUI process itself to the tab shell hidden console, so the
+  Ctrl-C event was delivered to the GUI too. Fix: GUI never
+  attaches; a throwaway helper copy of the exe (--send-ctrl-c
+  <pid>, Program.cs hook) ignores Ctrl-C via
+  SetConsoleCtrlHandler(NULL, TRUE) plus swallow handler,
+  attaches to that tab console only, sends the event, exits.
+  Other tabs have separate consoles. Fallback kill is this tab
+  shell only. Idle-prompt break no longer arms the no-response
+  respawn timer. PC BreakTest 12/12 Dec 17 2026: Start-Sleep
+  interrupted, same shell pid, other tab untouched, idle break
+  safe, parent survived. First helper version died with
+  STATUS_CONTROL_C_EXIT (managed handler alone insufficient);
+  ignore call fixed it. Record
+  test/BreakTest/PC-RUN-U22-20261217.md. Click U to go live
+  (also brings U21 note panel live; PC checkout was still U20).

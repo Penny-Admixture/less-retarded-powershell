@@ -1496,8 +1496,15 @@ public sealed class TerminalControl : Control
         if (result == PipeBreakResult.CtrlCEventSent)
         {
             AppendNote("[break sent]");
-            _breakPending = true;
-            _breakTimer.Start();
+            // U22: at an idle prompt there is nothing to interrupt
+            // and pwsh may print nothing back; do not let the
+            // no-response timer respawn a healthy shell and lose
+            // its state. Escalation is only for a running command.
+            if (!_atPrompt)
+            {
+                _breakPending = true;
+                _breakTimer.Start();
+            }
         }
         else if (result == PipeBreakResult.Killed)
         {

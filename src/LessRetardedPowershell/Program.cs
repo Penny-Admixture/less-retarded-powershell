@@ -29,6 +29,12 @@ internal static class Program
             // must still open.
         }
 
+        // Break helper (U22): throwaway copy that sends Ctrl-C to
+        // one tab shell console so the GUI never attaches and can
+        // never be killed by its own break event. No UI, no identity.
+        if (PipeSession.TryRunSendCtrlCArg(args, out int breakExit))
+            return breakExit;
+
         // Self-update helper (U13): a copied exe, no UI, no identity.
         foreach (string arg in args)
         {
