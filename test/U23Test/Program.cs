@@ -142,7 +142,7 @@ internal static class Program
         var labels = new List<string>();
         foreach (ToolStripItem item in realMenu.Items)
             labels.Add(item is ToolStripSeparator ? "|"
-                : item is ToolStripControlHost ? "SWATCHES" : item.Text);
+                : item is ToolStripControlHost ? "SWATCHES" : item.Text ?? "");
         Check(string.Join(",", labels) ==
             "New Tab,Duplicate Tab,Close Tab,Rename,|,Open Log,Save Log As,|,SWATCHES,|,Start with Windows",
             "swatches between dividers below Save Log As, above Start with Windows");

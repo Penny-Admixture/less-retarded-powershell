@@ -1233,4 +1233,4 @@ not retarded.
   Divider is now persisted noteWidthRatio default 0.40, pre-U23
   absolute width migrates once. Note title height equals top
   bar height. Palette protan-safe by lightness/blue-yellow,
-  text contrast by luminance. PC test record pending below.
+  text contrast by luminance. PC U23Test 22/22, NoteTest 24/24, HistoryTest 27/27 Dec 17 2026. Record test/U23Test/PC-RUN-U23-20261217.md. Click U to go live.
