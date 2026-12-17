@@ -100,6 +100,35 @@ public sealed class MainForm : Form
     private readonly SessionStore _sessionStore;
     private bool _restoringSession;
 
+    // U21 per-tab sidecar note. One plain editor on the right;
+    // switching tabs swaps in that tab GUID note file. Cursor,
+    // selection, and first visible line are remembered per tab for
+    // the life of the window. Text autosaves debounced and is
+    // flushed on tab switch, tab close, update, and window close.
+    private readonly Panel _notePanel = new Panel();
+    private readonly Panel _noteSplitter = new Panel();
+    private readonly Label _noteTitle = new Label();
+    private readonly TextBox _noteBox = new TextBox();
+    private readonly CheckBox _noteToggle = new CheckBox();
+    private readonly System.Windows.Forms.Timer _noteSaveTimer =
+        new System.Windows.Forms.Timer();
+    private readonly Dictionary<string, (int Start, int Length, int Line)>
+        _noteViews = new Dictionary<string, (int, int, int)>();
+    private bool _noteVisible = true;
+    private int _noteWidth = 420;
+    private string? _noteTabId;
+    private bool _noteLoading;
+    private bool _noteDirty;
+    private bool _noteDragging;
+    private bool _noteToggleLoading;
+
+    private const int EmGetFirstVisibleLine = 0x00CE;
+    private const int EmLineScroll = 0x00B6;
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg,
+        IntPtr wParam, IntPtr lParam);
+
     public MainForm()
     {
         Text = "Less Retarded Powershell";
@@ -113,7 +142,6 @@ public sealed class MainForm : Form
 
         Size = DefaultWindowSize();
 
-        _tabs.Dock = DockStyle.Fill;
         _tabs.BackColor = Color.Fuchsia;
         _tabs.ForeColor = Color.White;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
@@ -153,8 +181,10 @@ public sealed class MainForm : Form
         _folderButton.Click += (s, e) => PickFolder();
         Controls.Add(_folderButton);
         _folderButton.BringToFront();
-        Resize += (s, e) => PlaceUpdateButton();
+        Resize += (s, e) => LayoutMain();
         _tabs.HandleCreated += (s, e) => PlaceUpdateButton();
+
+        BuildNotePanel();
 
         KeyDown += MainForm_KeyDown;
 
@@ -163,6 +193,16 @@ public sealed class MainForm : Form
         // or corrupt session file just opens one default tab.
         _sessionStore = new SessionStore(AppPaths.AppDir);
         SessionData? saved = _sessionStore.Load();
+        if (saved != null)
+        {
+            _noteVisible = saved.NoteVisible;
+            _noteWidth = Math.Max(240, saved.NoteWidth);
+        }
+        // No SaveSession yet: tabs are not restored, and saving
+        // now would overwrite the real session with zero tabs.
+        _noteToggleLoading = true;
+        _noteToggle.Checked = _noteVisible;
+        _noteToggleLoading = false;
         if (saved != null && saved.Tabs.Count > 0)
             RestoreSession(saved);
         else
@@ -173,6 +213,8 @@ public sealed class MainForm : Form
         // the "+" tab fires the event: attaching it earlier opened a
         // second PowerShell tab on startup (two pipe sessions).
         _tabs.SelectedIndexChanged += Tabs_SelectedIndexChanged;
+        LayoutMain();
+        ShowNoteForSelected();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -336,7 +378,10 @@ public sealed class MainForm : Form
         _tabs.TabPages.Insert(_tabs.TabPages.Count - 1, page);
         _tabs.SelectedTab = page;
         if (!_restoringSession)
+        {
             SaveSession();
+            ShowNoteForSelected();
+        }
         return page;
     }
 
@@ -384,7 +429,11 @@ public sealed class MainForm : Form
     /// </summary>
     private void SaveSession()
     {
-        var data = new SessionData();
+        var data = new SessionData
+        {
+            NoteVisible = _noteVisible,
+            NoteWidth = _noteWidth
+        };
         foreach (TabPage page in _tabs.TabPages)
         {
             if (page == _plusTab)
@@ -419,11 +468,16 @@ public sealed class MainForm : Form
         }
         catch { }
         _updateButton.Size = new Size(width, height);
-        _updateButton.Location = new Point(Math.Max(0, ClientSize.Width - width - 2), 2);
+        int stripRight = _tabs.Right;
+        _updateButton.Location = new Point(Math.Max(0, stripRight - width - 2), 2);
         _updateButton.BringToFront();
         _folderButton.Size = new Size(width, height);
-        _folderButton.Location = new Point(Math.Max(0, ClientSize.Width - (width * 2) - 4), 2);
+        _folderButton.Location = new Point(Math.Max(0, stripRight - (width * 2) - 4), 2);
         _folderButton.BringToFront();
+        _noteToggle.Size = new Size(width + 22, height);
+        _noteToggle.Location = new Point(
+            Math.Max(0, stripRight - (width * 2) - (width + 22) - 6), 2);
+        _noteToggle.BringToFront();
     }
 
     private void PickFolder()
@@ -458,6 +512,7 @@ public sealed class MainForm : Form
 
     private void StartSelfUpdate()
     {
+        FlushNote();
         SaveSession();
         _updateButton.Enabled = false;
         if (!SelfUpdate.TryStartHelper(out string error))
@@ -473,6 +528,7 @@ public sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        FlushNote();
         SaveSession();
         base.OnFormClosing(e);
     }
@@ -489,6 +545,8 @@ public sealed class MainForm : Form
         if (page == _plusTab || title.Length == 0)
             return;
         page.Text = title;
+        if (page == _tabs.SelectedTab)
+            _noteTitle.Text = "Note - " + title;
         SaveSession();
     }
 
@@ -552,6 +610,11 @@ public sealed class MainForm : Form
         {
             new HistoryStore(AppPaths.AppDir, duplicateId)
                 .ReplaceAll(term.HistorySnapshot());
+            // U21: note snapshot too, then independent. Flush
+            // first so unsaved keystrokes are in the snapshot.
+            FlushNote();
+            new NoteStore(AppPaths.AppDir, duplicateId).Save(
+                new NoteStore(AppPaths.AppDir, term.TabId).Load());
         }
         NewTab(dir, NextDuplicateTitle(source.Text, titles), duplicateId);
     }
@@ -561,12 +624,19 @@ public sealed class MainForm : Form
         if (page == _plusTab)
             return;
         TerminalControl? term = TabTerminal(page);
+        // U21: flush, but never delete the note file. An orphan
+        // notes/<guid>.txt is cheap; a destroyed note is not.
+        FlushNote();
+        if (term != null && _noteTabId == term.TabId)
+            _noteTabId = null;
         _tabs.TabPages.Remove(page);
         term?.Dispose();
         page.Dispose();
         SaveSession();
         if (RealTabCount() == 0)
             Close();
+        else
+            ShowNoteForSelected();
     }
 
     private int RealTabCount()
@@ -590,6 +660,7 @@ public sealed class MainForm : Form
         // Activation owns the keyboard. Without this, focus can
         // remain with the tab strip or prior control after a click,
         // making Up look like it belongs to the wrong tab.
+        ShowNoteForSelected();
         TabPage? page = _tabs.SelectedTab;
         TerminalControl? term = page == null ? null : TabTerminal(page);
         if (term != null && IsHandleCreated)
@@ -798,6 +869,174 @@ public sealed class MainForm : Form
             e.Handled = true;
             e.SuppressKeyPress = true;
             return;
+        }
+    }
+
+
+    private void BuildNotePanel()
+    {
+        _notePanel.BackColor = TerminalControl.WashColor;
+        _noteTitle.Dock = DockStyle.Top;
+        _noteTitle.Height = 24;
+        _noteTitle.ForeColor = Color.White;
+        _noteTitle.BackColor = Color.FromArgb(26, 34, 48);
+        _noteTitle.TextAlign = ContentAlignment.MiddleLeft;
+        _noteTitle.Padding = new Padding(8, 0, 0, 0);
+        _noteTitle.Text = "Note";
+        _noteBox.Dock = DockStyle.Fill;
+        _noteBox.Multiline = true;
+        _noteBox.AcceptsReturn = true;
+        _noteBox.AcceptsTab = true;
+        _noteBox.WordWrap = true;
+        _noteBox.ScrollBars = ScrollBars.Vertical;
+        _noteBox.MaxLength = 0;
+        _noteBox.BorderStyle = BorderStyle.None;
+        _noteBox.BackColor = TerminalControl.WashColor;
+        _noteBox.ForeColor = Color.White;
+        _noteBox.Font = new Font("Consolas", 12f);
+        // A plain TextBox owns its keys: Ctrl+A selects the note
+        // only, typing never reaches a shell, and the form tab
+        // shortcuts do not fire from in here.
+        _noteBox.TextChanged += (s, e) =>
+        {
+            if (_noteLoading)
+                return;
+            _noteDirty = true;
+            _noteSaveTimer.Stop();
+            _noteSaveTimer.Start();
+        };
+        _notePanel.Controls.Add(_noteBox);
+        _notePanel.Controls.Add(_noteTitle);
+        Controls.Add(_notePanel);
+
+        _noteSaveTimer.Interval = 400;
+        _noteSaveTimer.Tick += (s, e) => FlushNote();
+
+        _noteSplitter.BackColor = Color.FromArgb(90, 90, 90);
+        _noteSplitter.Cursor = Cursors.VSplit;
+        _noteSplitter.MouseDown += (s, e) => _noteDragging = true;
+        _noteSplitter.MouseUp += (s, e) =>
+        {
+            if (!_noteDragging)
+                return;
+            _noteDragging = false;
+            SaveSession();
+        };
+        _noteSplitter.MouseMove += (s, e) =>
+        {
+            if (!_noteDragging)
+                return;
+            int x = PointToClient(Cursor.Position).X;
+            _noteWidth = Math.Max(240,
+                Math.Min(ClientSize.Width / 2, ClientSize.Width - x - 6));
+            LayoutMain();
+        };
+        Controls.Add(_noteSplitter);
+
+        _noteToggle.Text = "Note";
+        _noteToggle.Appearance = Appearance.Button;
+        _noteToggle.FlatStyle = FlatStyle.Flat;
+        _noteToggle.BackColor = TerminalControl.WashColor;
+        _noteToggle.ForeColor = Color.White;
+        _noteToggle.FlatAppearance.BorderColor = Color.FromArgb(150, 150, 150);
+        _noteToggle.FlatAppearance.CheckedBackColor = Color.FromArgb(42, 52, 68);
+        _noteToggle.TextAlign = ContentAlignment.MiddleCenter;
+        _noteToggle.TabStop = false;
+        _noteToggle.Checked = _noteVisible;
+        _updateToolTip.SetToolTip(_noteToggle,
+            "Show or hide this tab sidecar note. Every tab has its own.");
+        _noteToggle.CheckedChanged += (s, e) =>
+        {
+            _noteVisible = _noteToggle.Checked;
+            LayoutMain();
+            if (!_noteToggleLoading)
+                SaveSession();
+        };
+        Controls.Add(_noteToggle);
+        _noteToggle.BringToFront();
+    }
+
+    private void LayoutMain()
+    {
+        int w = ClientSize.Width;
+        int h = ClientSize.Height;
+        if (w <= 0 || h <= 0)
+            return;
+        if (_noteVisible)
+        {
+            int note = Math.Max(240, Math.Min(w / 2, _noteWidth));
+            _notePanel.Visible = true;
+            _noteSplitter.Visible = true;
+            _notePanel.Bounds = new Rectangle(w - note, 0, note, h);
+            _noteSplitter.Bounds = new Rectangle(w - note - 6, 0, 6, h);
+            _tabs.Bounds = new Rectangle(0, 0, w - note - 6, h);
+        }
+        else
+        {
+            _notePanel.Visible = false;
+            _noteSplitter.Visible = false;
+            _tabs.Bounds = new Rectangle(0, 0, w, h);
+        }
+        PlaceUpdateButton();
+    }
+
+    private void FlushNote()
+    {
+        _noteSaveTimer.Stop();
+        if (!_noteDirty || _noteTabId == null)
+            return;
+        new NoteStore(AppPaths.AppDir, _noteTabId).Save(_noteBox.Text);
+        _noteDirty = false;
+    }
+
+    private void ShowNoteForSelected()
+    {
+        TabPage? page = _tabs.SelectedTab;
+        TerminalControl? term = page == null || page == _plusTab
+            ? null : TabTerminal(page);
+        if (page == null || term == null)
+            return;
+        if (_noteTabId == term.TabId)
+        {
+            _noteTitle.Text = "Note - " + SessionStore.StripExitedSuffix(page.Text);
+            return;
+        }
+        FlushNote();
+        if (_noteTabId != null)
+        {
+            int line = _noteBox.IsHandleCreated
+                ? (int)SendMessage(_noteBox.Handle,
+                    EmGetFirstVisibleLine, IntPtr.Zero, IntPtr.Zero)
+                : 0;
+            _noteViews[_noteTabId] =
+                (_noteBox.SelectionStart, _noteBox.SelectionLength, line);
+        }
+        _noteTabId = term.TabId;
+        _noteTitle.Text = "Note - " + SessionStore.StripExitedSuffix(page.Text);
+        string text = new NoteStore(AppPaths.AppDir, term.TabId).Load()
+            .Replace("\r\n", "\n").Replace("\n", "\r\n");
+        _noteLoading = true;
+        try
+        {
+            _noteBox.Text = text;
+            _noteDirty = false;
+            if (_noteViews.TryGetValue(term.TabId, out var view))
+            {
+                int start = Math.Min(view.Start, _noteBox.TextLength);
+                _noteBox.Select(start,
+                    Math.Min(view.Length, _noteBox.TextLength - start));
+                if (_noteBox.IsHandleCreated && view.Line > 0)
+                    SendMessage(_noteBox.Handle, EmLineScroll,
+                        IntPtr.Zero, (IntPtr)view.Line);
+            }
+            else
+            {
+                _noteBox.Select(0, 0);
+            }
+        }
+        finally
+        {
+            _noteLoading = false;
         }
     }
 

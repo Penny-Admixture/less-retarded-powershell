@@ -10,7 +10,7 @@
     "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done.",
     "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either \u2014 inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run \u2014 SetErrorMode suppression worked."
   },
-  "current_unit": "U20 one-turn prompt offset 9/9; click U to go live",
+  "current_unit": "U21 per-tab sidecar note PC-verified 24/24 Dec 17 2026; pushed, click U to go live",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -36,7 +36,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-15T11:18:00-05:00",
+  "last_updated": "2026-12-16T20:45:00-05:00",
   "local_commit": "142c070",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",
@@ -409,6 +409,14 @@
       "push": "pending-push",
       "status": "done_verified_click_U",
       "verified": "VM app build 0 warnings 0 errors. PC LineFeedTest 9/9 exit 0, exe 263742 B SHA256 9b3521808db821a85f182ae7743601111ff03e55782136a6897b229c266cd87b: bare LF, CRLF, CR overwrite, no newline, trailing spaces, exact git pull, VT index/scroll, blank line. Running terminal left alone."
+    },
+    {
+      "commit": "07b45e4 local + PC-test record commit; remote SHA in sync record",
+      "id": "U21",
+      "name": "per-tab sidecar note (Penny Dec 16 2026 20:34 EST)",
+      "push": "pushed named files only to Penny-Admixture/less-retarded-powershell main Dec 17 2026",
+      "status": "done_verified_click_U",
+      "verified": "VM app/NoteTest/HistoryTest build 0 warnings 0 errors; store logic 8/8 VM. PC NoteTest 24/24 exit 0 Dec 17 2026, exe 271910 B SHA256 7133424756fc105f2b572ce70028bf3fe81e0d8fd698ef393eecca9884caf9f4, real MainForm offscreen opacity 0, temp app dir. First run 14/24 harness defect (never-Shown form, no SelectedIndexChanged), OpenForm fixed, no app code changed. Running terminal untouched. Record test/NoteTest/PC-RUN-U21-20261217.md."
     }
   ],
   "wezterm_conpty": {

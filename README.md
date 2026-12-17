@@ -57,6 +57,18 @@ of that:
   duplicate starts with a snapshot of the source, then diverges.
   The old shared history file is left untouched and never used,
   because its commands cannot be attributed to tabs reliably.
+- **Every tab has its own sidecar note (U21).** A plain text
+  editor panel on the right, toggled by the Note button in the tab
+  strip and resized by dragging its divider; both choices persist.
+  Clicking a tab automatically shows that tab note, keyed by the
+  same stable tab identity as its history, so rename, reorder, cd,
+  and dead-shell restart keep it. Notes autosave to
+  `%LOCALAPPDATA%\LessRetardedPowershell\notes\<tab-guid>.txt`
+  (temp file plus move, flushed on tab switch and close). A new
+  tab starts blank, a duplicate starts with a snapshot then
+  diverges, and closing a tab never deletes its note file. Typing
+  in the note never reaches a shell; Ctrl+A in there selects the
+  note only. No rich text, no markdown, no cloud.
 - **Shell.** Windows PowerShell 5.1 by default. `pwsh` is a setting, not
   a requirement (later unit).
 

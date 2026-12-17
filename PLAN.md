@@ -1175,3 +1175,22 @@ not retarded.
   index/scroll keep their behavior. PC LineFeedTest 9/9, real
   parser, no shell or running-terminal contact. Click U to go live.
   Record test/LineFeedTest/PC-RUN-U20-20261215.md.
+
+  U21 Dec 16, 2026: per-tab sidecar note. Penny idea 20:34 EST:
+  persistent toggleable side panel, little text editor, clicking a
+  tab foregrounds that tab notebook, N notebooks for N tabs, lined
+  up with no window-manager work. Built anti-bloat in the existing
+  files: NoteStore in AppState.cs (notes/<guid>.txt, U19 GUID,
+  atomic temp+move), panel in MainForm.cs (Note toggle in the tab
+  strip, drag divider, title, plain TextBox, 400 ms debounced
+  autosave, flush on switch/close/update/window close, cursor and
+  selection and first visible line per tab, duplicate snapshot,
+  close retains orphan). Prefs noteVisible/noteWidth in
+  session.json, pre-U21 default shown at 420. VM verified: app and
+  NoteTest and HistoryTest build 0 warnings 0 errors, store logic
+  8/8 run on VM. PC NoteTest 24/24 exit 0 Dec 17, 2026, real
+  MainForm shown offscreen at opacity 0, temp app dir, running
+  terminal untouched. First PC run 14/24 was a harness defect:
+  never-Shown form, no SelectedIndexChanged; OpenForm fixed, no
+  app code changed. Click U to go live. Record
+  test/NoteTest/PC-RUN-U21-20261217.md.

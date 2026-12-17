@@ -45,6 +45,10 @@ public sealed class SessionData
 {
     public int Version { get; set; } = 1;
     public List<SessionTab> Tabs { get; set; } = new List<SessionTab>();
+    // U21 sidecar note panel. Absent in pre-U21 session files, so
+    // the initializers are the first-run state: panel shown.
+    public bool NoteVisible { get; set; } = true;
+    public int NoteWidth { get; set; } = 420;
 }
 
 /// <summary>
@@ -290,5 +294,65 @@ public sealed class HistoryStore
             }
         }
         return sb.ToString();
+    }
+}
+
+/// <summary>
+/// U21 per-tab sidecar note: one plain text file per stable tab
+/// GUID at notes/<tab-guid>.txt, beside histories/. Title, order,
+/// and directory never own the note, so rename, reorder, cd, and
+/// dead-shell restart all keep it. Writes are temp-file + move so a
+/// crash mid-write never leaves a torn note. Closing a tab never
+/// deletes its note file: an orphan text file is cheap, a silently
+/// destroyed note is not. A duplicate tab is seeded with a snapshot
+/// under its own new GUID, then the two diverge, exactly like U19
+/// history.
+/// </summary>
+public sealed class NoteStore
+{
+    private readonly string _notePath;
+
+    public NoteStore(string appDir, string tabId)
+    {
+        if (!Guid.TryParse(tabId, out Guid parsed) || parsed == Guid.Empty)
+            parsed = Guid.NewGuid();
+        TabId = parsed.ToString("D");
+        _notePath = Path.Combine(appDir, "notes", TabId + ".txt");
+    }
+
+    public string TabId { get; }
+
+    public string NotePath => _notePath;
+
+    public string Load()
+    {
+        try
+        {
+            return File.Exists(_notePath)
+                ? File.ReadAllText(_notePath, Encoding.UTF8)
+                : string.Empty;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    public void Save(string text)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(_notePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            string temp = _notePath + ".tmp";
+            File.WriteAllText(temp, text, Encoding.UTF8);
+            File.Move(temp, _notePath, overwrite: true);
+        }
+        catch
+        {
+            // A note save must never break the terminal. The text
+            // stays in the editor and the next edit retries.
+        }
     }
 }
