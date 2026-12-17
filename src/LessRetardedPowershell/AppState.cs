@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Drawing;
 
 namespace LessRetardedPowershell;
 
@@ -38,6 +39,9 @@ public sealed class SessionTab
     public string Id { get; set; } = string.Empty;
     public string Directory { get; set; } = string.Empty;
     public string Title { get; set; } = "PowerShell";
+    // U23 tab color, as #RRGGBB. Empty in pre-U23 sessions;
+    // MainForm assigns an unused palette color on restore.
+    public string Color { get; set; } = string.Empty;
 }
 
 /// <summary>The saved session: every open tab, in order.</summary>
@@ -48,7 +52,15 @@ public sealed class SessionData
     // U21 sidecar note panel. Absent in pre-U21 session files, so
     // the initializers are the first-run state: panel shown.
     public bool NoteVisible { get; set; } = true;
+    // Legacy absolute width, kept for pre-U23 sessions and as a
+    // readable record of the last laid-out width.
     public int NoteWidth { get; set; } = 420;
+    // U23: the divider is a ratio of window width (Penny
+    // screenshot default: terminal about 60%, note about 40%),
+    // so dragging it survives restart, update, and window resize.
+    // Zero means a pre-U23 file: MainForm migrates NoteWidth
+    // against the current window width once, then saves this.
+    public double NoteWidthRatio { get; set; } = 0;
 }
 
 /// <summary>
@@ -354,5 +366,82 @@ public sealed class NoteStore
             // A note save must never break the terminal. The text
             // stays in the editor and the next edit retries.
         }
+    }
+}
+
+
+/// <summary>
+/// U23 tab color coding. Palette is chosen for Penny protan
+/// vision: steps separate by lightness and blue/yellow balance,
+/// never by red-versus-green alone, and every fill gets black or
+/// white text by measured luminance so tab and note titles stay
+/// readable. Colors persist per tab in session.json as #RRGGBB.
+/// </summary>
+public static class TabColors
+{
+    public static readonly (string Name, string Hex)[] Palette =
+    {
+        ("yellow", "#FFD400"),
+        ("sky blue", "#00B0FF"),
+        ("mint", "#69F0AE"),
+        ("lavender", "#B388FF"),
+        ("pink", "#FF7EB6"),
+        ("amber", "#FFAB40"),
+        ("teal", "#00E5CC"),
+        ("periwinkle", "#8FA8FF"),
+        ("lime", "#C6FF00"),
+        ("violet", "#7C4DFF"),
+        ("pale blue", "#B3E5FC"),
+        ("white", "#FFFFFF"),
+    };
+
+    public static bool IsPaletteColor(string? hex)
+    {
+        if (string.IsNullOrEmpty(hex))
+            return false;
+        foreach (var c in Palette)
+            if (string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    public static Color Parse(string? hex)
+    {
+        if (!string.IsNullOrEmpty(hex) && hex.Length == 7 && hex[0] == '#'
+            && int.TryParse(hex.Substring(1),
+                System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out int rgb))
+            return Color.FromArgb(255, (rgb >> 16) & 255,
+                (rgb >> 8) & 255, rgb & 255);
+        return Color.FromArgb(26, 34, 48);
+    }
+
+    public static Color TextOn(Color fill)
+    {
+        // Relative luminance; bright fills take black text.
+        double lum = 0.2126 * fill.R + 0.7152 * fill.G + 0.0722 * fill.B;
+        return lum > 140 ? Color.Black : Color.White;
+    }
+
+    /// <summary>
+    /// Random color not used by any open tab. Only when every
+    /// palette color is already used at least once does it pick
+    /// from the whole palette.
+    /// </summary>
+    public static string PickUnused(IEnumerable<string> used, Random? random = null)
+    {
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string hex in used)
+            if (IsPaletteColor(hex))
+                taken.Add(hex);
+        var free = new List<string>();
+        foreach (var c in Palette)
+            if (!taken.Contains(c.Hex))
+                free.Add(c.Hex);
+        List<string> pool = free.Count > 0
+            ? free
+            : new List<string>(Array.ConvertAll(Palette, c => c.Hex));
+        return pool[(random ?? Random.Shared).Next(pool.Count)];
     }
 }

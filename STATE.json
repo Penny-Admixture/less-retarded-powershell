@@ -10,7 +10,7 @@
     "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done.",
     "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either \u2014 inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run \u2014 SetErrorMode suppression worked."
   },
-  "current_unit": "U22 Ctrl+Shift+C helper-process break PC-verified 12/12 Dec 17 2026; pushed, click U to go live (also brings U21 note live)",
+  "current_unit": "U23 note title/divider ratio, tab colors, history focus; VM build clean, PC test pending",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -36,7 +36,7 @@
     "size": "WezTerm config has no initial_cols/initial_rows; default 85 percent of screen (3264x1836 on 3840x2160); app scans the WezTerm config at runtime",
     "status": "built, pushed, staged on PC (exe 201338 B); NOT verified on PC; no-prompt bug still open"
   },
-  "last_updated": "2026-12-16T20:45:00-05:00",
+  "last_updated": "2026-12-17",
   "local_commit": "142c070",
   "local_dir": "/home/hatch/workspace/less-retarded-powershell",
   "pc_dir": "C:\\Users\\llm_development\\less-retarded-powershell",

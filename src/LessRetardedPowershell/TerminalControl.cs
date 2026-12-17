@@ -352,6 +352,11 @@ public sealed class TerminalControl : Control
     /// <summary>Raised on the UI thread when the parsed current directory changes.</summary>
     public event EventHandler? DirectoryChanged;
 
+    /// <summary>U23: raised after a command is appended to this
+    /// tab persistent history, so MainForm can re-save session
+    /// identity immediately.</summary>
+    public event EventHandler? HistoryChanged;
+
     /// <summary>
     /// Directory the new shell starts in. Set before the handle is
     /// created (MainForm sets it before adding the control to a tab);
@@ -901,11 +906,27 @@ public sealed class TerminalControl : Control
         Line line = _screen[_cursorRow];
         if (line.Cells.Count < 2)
             return;
-        if (!line.Text.StartsWith("PS ", StringComparison.Ordinal))
-            return;
         if (line.Cells[line.Cells.Count - 2].Ch != '>')
             return;
         if (line.Cells[line.Cells.Count - 1].Ch != ' ')
+            return;
+        // U23 wrapped prompt: with the note panel taking about
+        // 40% of the window, a long directory prompt wraps and
+        // the cursor line no longer starts with "PS ". The old
+        // check then never set _atPrompt, so typed input and Up
+        // history were buffered invisibly and looked lost.
+        // Reconstruct the prompt from up to four screen rows.
+        string promptText = string.Empty;
+        for (int row = _cursorRow; row >= Math.Max(0, _cursorRow - 3); row--)
+        {
+            string text = _screen[row].Text;
+            promptText = row == _cursorRow ? text : text + promptText;
+            if (text.StartsWith("PS ", StringComparison.Ordinal))
+                break;
+            if (row == Math.Max(0, _cursorRow - 3))
+                return;
+        }
+        if (!promptText.StartsWith("PS ", StringComparison.Ordinal))
             return;
         bool wasAtPrompt = _atPrompt;
         int prevStartRow = _inputStartDocRow;
@@ -915,11 +936,7 @@ public sealed class TerminalControl : Control
         // Parse the current directory out of the prompt ("PS <path>> "):
         // the path runs from after "PS " to the first '>' — a Windows
         // path cannot contain '>', so the first one ends the path even
-        // for nested prompts ("PS C:\dir>> "). A change raises
-        // DirectoryChanged so MainForm can save the session live.
-        // (Line.Text trims trailing spaces, so the prompt here reads
-        // "PS C:\dir>" with no trailing space.)
-        string promptText = line.Text;
+        // for nested prompts ("PS C:\dir>> ").
         int gt = promptText.IndexOf('>', 3);
         if (gt > 3)
         {
@@ -930,10 +947,6 @@ public sealed class TerminalControl : Control
                 DirectoryChanged?.Invoke(this, EventArgs.Empty);
             }
         }
-        // A new prompt — the first one, or a fresh row after a command
-        // — refreshes the completion cache (a directory change and a
-        // completed command both land here), resets any cycle, and
-        // advances the rainbow prompt color.
         if (!wasAtPrompt || _inputStartDocRow != prevStartRow)
         {
             RefreshCompletionCache();
@@ -1283,6 +1296,7 @@ public sealed class TerminalControl : Control
             {
                 _history.Add(line);
                 _historyStore.Append(line);
+                HistoryChanged?.Invoke(this, EventArgs.Empty);
             }
         }
         _historyIndex = -1;

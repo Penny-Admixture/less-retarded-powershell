@@ -116,6 +116,10 @@ public sealed class MainForm : Form
         _noteViews = new Dictionary<string, (int, int, int)>();
     private bool _noteVisible = true;
     private int _noteWidth = 420;
+    // U23 divider ratio: terminal about 60%, note about 40% by
+    // default (Penny screenshot), persisted across restart and
+    // update, and maintained when the window resizes.
+    private double _noteWidthRatio = 0.40;
     private string? _noteTabId;
     private bool _noteLoading;
     private bool _noteDirty;
@@ -197,6 +201,13 @@ public sealed class MainForm : Form
         {
             _noteVisible = saved.NoteVisible;
             _noteWidth = Math.Max(240, saved.NoteWidth);
+            if (saved.NoteWidthRatio >= 0.15 && saved.NoteWidthRatio <= 0.60)
+                _noteWidthRatio = saved.NoteWidthRatio;
+            else if (ClientSize.Width > 0 && saved.NoteWidth > 0)
+                // Pre-U23 migration: her dragged absolute width
+                // (1326 on her big window) becomes its ratio once.
+                _noteWidthRatio = Math.Max(0.20, Math.Min(0.50,
+                    (double)saved.NoteWidth / ClientSize.Width));
         }
         // No SaveSession yet: tabs are not restored, and saving
         // now would overwrite the real session with zero tabs.
@@ -258,6 +269,10 @@ public sealed class MainForm : Form
             _taskbarPropsApplied = true;
             TaskbarIdentity.ApplyWindowProperties(this);
         }
+        // U23: keyboard starts in the selected terminal, so Up
+        // is history immediately after an update restart instead
+        // of going to the tab strip or note box.
+        FocusSelectedTerminal();
     }
 
     private Size DefaultWindowSize()
@@ -354,9 +369,16 @@ public sealed class MainForm : Form
         NewTab(null, "PowerShell", Guid.NewGuid().ToString("D"));
     }
 
-    private TabPage NewTab(string? directory, string title, string tabId)
+    private TabPage NewTab(string? directory, string title, string tabId,
+        string? color = null)
     {
         var page = new TabPage(title);
+        // U23: restored tabs keep their saved color; a new,
+        // duplicate, or pre-U23 tab gets a random unused color
+        // (whole palette only once every color is in use).
+        page.Tag = TabColors.IsPaletteColor(color)
+            ? color!.ToUpperInvariant()
+            : TabColors.PickUnused(UsedTabColors());
         page.BackColor = Color.Fuchsia;
         var term = new TerminalControl(tabId);
         if (directory != null)
@@ -373,6 +395,10 @@ public sealed class MainForm : Form
                 page.Text = SessionStore.StripExitedSuffix(page.Text);
         };
         term.DirectoryChanged += (s, e) => SaveSession();
+        // U23: a submitted command also re-saves the session, so
+        // tab identity/color/directory on disk can never lag the
+        // history file if the window dies between other saves.
+        term.HistoryChanged += (s, e) => SaveSession();
         page.Controls.Add(term);
         // Insert before the "+" tab, which always stays last.
         _tabs.TabPages.Insert(_tabs.TabPages.Count - 1, page);
@@ -401,10 +427,10 @@ public sealed class MainForm : Form
                 string title = tab.Title.Length > 0 ? tab.Title : "PowerShell";
                 if (tab.Directory.Length > 0 && Directory.Exists(tab.Directory))
                 {
-                    NewTab(tab.Directory, title, tab.Id);
+                    NewTab(tab.Directory, title, tab.Id, tab.Color);
                     continue;
                 }
-                TabPage page = NewTab(null, title, tab.Id);
+                TabPage page = NewTab(null, title, tab.Id, tab.Color);
                 if (tab.Directory.Length == 0)
                     continue;
                 TerminalControl? term = TabTerminal(page);
@@ -429,10 +455,17 @@ public sealed class MainForm : Form
     /// </summary>
     private void SaveSession()
     {
+        // U23: never write a partial session mid-restore. Shell
+        // prompts fire DirectoryChanged while later tabs do not
+        // exist yet; the old code overwrote session.json with
+        // only the tabs restored so far.
+        if (_restoringSession)
+            return;
         var data = new SessionData
         {
             NoteVisible = _noteVisible,
-            NoteWidth = _noteWidth
+            NoteWidth = _noteWidth,
+            NoteWidthRatio = _noteWidthRatio
         };
         foreach (TabPage page in _tabs.TabPages)
         {
@@ -446,10 +479,58 @@ public sealed class MainForm : Form
             {
                 Id = term != null ? term.TabId : Guid.NewGuid().ToString("D"),
                 Directory = dir,
-                Title = SessionStore.StripExitedSuffix(page.Text)
+                Title = SessionStore.StripExitedSuffix(page.Text),
+                Color = page.Tag as string ?? string.Empty
             });
         }
         _sessionStore.Save(data);
+    }
+
+    private IEnumerable<string> UsedTabColors()
+    {
+        foreach (TabPage page in _tabs.TabPages)
+            if (page != _plusTab && page.Tag is string hex)
+                yield return hex;
+    }
+
+    private static string TabColorHex(TabPage page) =>
+        page.Tag as string ?? string.Empty;
+
+    private void FocusSelectedTerminal()
+    {
+        TabPage? page = _tabs.SelectedTab;
+        TerminalControl? term = page == null || page == _plusTab
+            ? null : TabTerminal(page);
+        if (term != null && IsHandleCreated && !IsDisposed)
+            BeginInvoke(new Action(() => { if (!term.IsDisposed) term.Focus(); }));
+    }
+
+    // U23: one top-bar height across the whole window. The tab
+    // strip, Note/CD/U buttons, and note title all share it, so
+    // the note title text can never clip vertically again.
+    private int TopBarHeight()
+    {
+        try
+        {
+            int plus = _tabs.TabPages.IndexOf(_plusTab);
+            if (_tabs.IsHandleCreated && plus >= 0)
+            {
+                Rectangle rect = _tabs.GetTabRect(plus);
+                if (rect.Height > 0)
+                    return Math.Max(30, rect.Height + 4);
+            }
+        }
+        catch { }
+        return 32;
+    }
+
+    private void ApplyNoteTitle(TabPage page)
+    {
+        _noteTitle.Text = "Note - " + SessionStore.StripExitedSuffix(page.Text);
+        Color fill = TabColors.Parse(TabColorHex(page));
+        _noteTitle.BackColor = fill;
+        _noteTitle.ForeColor = TabColors.TextOn(fill);
+        _noteTitle.Height = TopBarHeight();
     }
 
     private void PlaceUpdateButton()
@@ -546,7 +627,7 @@ public sealed class MainForm : Form
             return;
         page.Text = title;
         if (page == _tabs.SelectedTab)
-            _noteTitle.Text = "Note - " + title;
+            ApplyNoteTitle(page);
         SaveSession();
     }
 
@@ -667,6 +748,12 @@ public sealed class MainForm : Form
             BeginInvoke(new Action(() => term.Focus()));
     }
 
+    private static Color Blend(Color a, Color b, double amountOfA) =>
+        Color.FromArgb(255,
+            (int)(a.R * amountOfA + b.R * (1 - amountOfA)),
+            (int)(a.G * amountOfA + b.G * (1 - amountOfA)),
+            (int)(a.B * amountOfA + b.B * (1 - amountOfA)));
+
     private void Tabs_DrawItem(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= _tabs.TabPages.Count)
@@ -674,22 +761,48 @@ public sealed class MainForm : Form
         TabPage page = _tabs.TabPages[e.Index];
         Rectangle rect = e.Bounds;
         bool selected = _tabs.SelectedIndex == e.Index;
-        // The selected tab is the active one: a touch more opaque, the
-        // "stuff going on" signal. The rest stay ghost.
-        Color fill = selected
-            ? Color.FromArgb(26, 34, 48)
-            : TerminalControl.WashColor;
+        // U23 tab color coding: selected tab wears its full
+        // color, unselected tabs a muted blend toward the wash,
+        // plus tab stays ghost. Text flips black/white by fill
+        // luminance so every color stays readable.
+        Color fill;
+        if (page == _plusTab)
+            fill = selected ? Color.FromArgb(26, 34, 48)
+                : TerminalControl.WashColor;
+        else
+        {
+            Color tab = TabColors.Parse(TabColorHex(page));
+            fill = selected ? tab : Blend(tab, TerminalControl.WashColor, 0.45);
+        }
         using (Brush b = new SolidBrush(fill))
             e.Graphics.FillRectangle(b, rect);
-        using (Pen outline = new Pen(Color.FromArgb(150, 150, 150)))
+        using (Pen outline = new Pen(selected
+            ? Color.White : Color.FromArgb(150, 150, 150)))
             e.Graphics.DrawRectangle(outline, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
         TextRenderer.DrawText(e.Graphics, page.Text, e.Font, rect,
-            Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+            TabColors.TextOn(fill),
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
             | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
     private void Tabs_MouseDown(object? sender, MouseEventArgs e)
     {
+        if (e.Button == MouseButtons.Left)
+        {
+            // U23: clicking the already-selected tab fires no
+            // SelectedIndexChanged, so focus stayed in the note
+            // box and Up looked like lost history. A tab click
+            // always hands the keyboard to that terminal.
+            for (int i = 0; i < _tabs.TabPages.Count; i++)
+                if (_tabs.TabPages[i] != _plusTab
+                    && _tabs.GetTabRect(i).Contains(e.Location))
+                {
+                    _tabs.SelectedIndex = i;
+                    FocusSelectedTerminal();
+                    return;
+                }
+            return;
+        }
         if (e.Button != MouseButtons.Right)
             return;
         for (int i = 0; i < _tabs.TabPages.Count; i++)
@@ -706,6 +819,12 @@ public sealed class MainForm : Form
     }
 
     private void ShowTabMenu(Point location)
+    {
+        ContextMenuStrip menu = BuildTabMenu();
+        menu.Show(_tabs, location);
+    }
+
+    private ContextMenuStrip BuildTabMenu()
     {
         var menu = new ContextMenuStrip();
         GhostMenus.Apply(menu);
@@ -755,6 +874,15 @@ public sealed class MainForm : Form
 
         menu.Items.Add(new ToolStripSeparator());
 
+        // U23 color swatches: two rows between dividers, below
+        // Save Log As and above Start with Windows. The panel
+        // left edge aligns with menu text start and its right
+        // edge with the end of "Start with Windows" text, with
+        // the same blank gap on the right the menu already has.
+        menu.Items.Add(BuildSwatchHost(menu));
+
+        menu.Items.Add(new ToolStripSeparator());
+
         // Start with Windows (U9): checkable toggle. Checked =
         // the Startup shortcut exists. The app never re-creates
         // the shortcut on startup, so unchecking (deleting it)
@@ -778,7 +906,84 @@ public sealed class MainForm : Form
         };
         menu.Items.Add(startWithWindows);
 
-        menu.Show(_tabs, location);
+        return menu;
+    }
+
+    private ToolStripControlHost BuildSwatchHost(ContextMenuStrip menu)
+    {
+        const int cols = 6;
+        const int rowHeight = 30;
+        int textWidth = TextRenderer.MeasureText(
+            "Start with Windows", menu.Font).Width;
+        // Menu text starts after the image margin; 36 px at the
+        // default font/DPI matches the other entries left edge.
+        const int textLeft = 36;
+        var panel = new Panel
+        {
+            Width = Math.Max(120, textWidth),
+            Height = rowHeight * 2,
+            BackColor = TerminalControl.WashColor,
+            Margin = new Padding(0),
+            Cursor = Cursors.Hand
+        };
+        panel.Paint += (s, e) =>
+        {
+            string current = _tabMenuTarget == null
+                ? string.Empty : TabColorHex(_tabMenuTarget);
+            int cellW = panel.Width / cols;
+            for (int i = 0; i < TabColors.Palette.Length; i++)
+            {
+                int x = (i % cols) * cellW;
+                int y = (i / cols) * rowHeight;
+                // Taller than wide, big enough to click.
+                var rect = new Rectangle(x + 2, y + 2, cellW - 4, rowHeight - 4);
+                Color fill = TabColors.Parse(TabColors.Palette[i].Hex);
+                using (Brush b = new SolidBrush(fill))
+                    e.Graphics.FillRectangle(b, rect);
+                using (Pen pen = new Pen(Color.FromArgb(150, 150, 150)))
+                    e.Graphics.DrawRectangle(pen, rect.X, rect.Y,
+                        rect.Width - 1, rect.Height - 1);
+                if (string.Equals(current, TabColors.Palette[i].Hex,
+                        StringComparison.OrdinalIgnoreCase))
+                    TextRenderer.DrawText(e.Graphics, "\u2713", menu.Font, rect,
+                        TabColors.TextOn(fill),
+                        TextFormatFlags.HorizontalCenter
+                        | TextFormatFlags.VerticalCenter
+                        | TextFormatFlags.NoPrefix);
+            }
+        };
+        panel.MouseClick += (s, e) =>
+        {
+            int cellW = panel.Width / cols;
+            int col = e.X / Math.Max(1, cellW);
+            int row = e.Y / rowHeight;
+            int index = row * cols + col;
+            if (_tabMenuTarget == null || index < 0
+                || index >= TabColors.Palette.Length)
+                return;
+            _tabMenuTarget.Tag = TabColors.Palette[index].Hex;
+            _tabs.Invalidate();
+            if (_tabMenuTarget == _tabs.SelectedTab)
+                ApplyNoteTitle(_tabMenuTarget);
+            SaveSession();
+            menu.Close();
+        };
+        panel.MouseMove += (s, e) =>
+        {
+            int cellW = panel.Width / cols;
+            int index = (e.Y / rowHeight) * cols + e.X / Math.Max(1, cellW);
+            if (index >= 0 && index < TabColors.Palette.Length)
+                _updateToolTip.SetToolTip(panel, TabColors.Palette[index].Name);
+        };
+        var host = new ToolStripControlHost(panel)
+        {
+            AutoSize = false,
+            Width = panel.Width,
+            Height = panel.Height,
+            Margin = new Padding(textLeft, 2, 12, 2),
+            Padding = new Padding(0)
+        };
+        return host;
     }
 
     private void OpenLogFor(TabPage? page)
@@ -877,7 +1082,8 @@ public sealed class MainForm : Form
     {
         _notePanel.BackColor = TerminalControl.WashColor;
         _noteTitle.Dock = DockStyle.Top;
-        _noteTitle.Height = 24;
+        _noteTitle.Height = TopBarHeight();
+        _noteTitle.Font = _tabs.Font;
         _noteTitle.ForeColor = Color.White;
         _noteTitle.BackColor = Color.FromArgb(26, 34, 48);
         _noteTitle.TextAlign = ContentAlignment.MiddleLeft;
@@ -927,8 +1133,9 @@ public sealed class MainForm : Form
             if (!_noteDragging)
                 return;
             int x = PointToClient(Cursor.Position).X;
-            _noteWidth = Math.Max(240,
-                Math.Min(ClientSize.Width / 2, ClientSize.Width - x - 6));
+            if (ClientSize.Width > 0)
+                _noteWidthRatio = Math.Max(0.15, Math.Min(0.60,
+                    (double)(ClientSize.Width - x - 6) / ClientSize.Width));
             LayoutMain();
         };
         Controls.Add(_noteSplitter);
@@ -962,9 +1169,12 @@ public sealed class MainForm : Form
         int h = ClientSize.Height;
         if (w <= 0 || h <= 0)
             return;
+        _noteTitle.Height = TopBarHeight();
         if (_noteVisible)
         {
-            int note = Math.Max(240, Math.Min(w / 2, _noteWidth));
+            int note = Math.Max(240, Math.Min((int)(w * 0.60),
+                (int)Math.Round(w * _noteWidthRatio)));
+            _noteWidth = note;
             _notePanel.Visible = true;
             _noteSplitter.Visible = true;
             _notePanel.Bounds = new Rectangle(w - note, 0, note, h);
@@ -998,7 +1208,7 @@ public sealed class MainForm : Form
             return;
         if (_noteTabId == term.TabId)
         {
-            _noteTitle.Text = "Note - " + SessionStore.StripExitedSuffix(page.Text);
+            ApplyNoteTitle(page);
             return;
         }
         FlushNote();
@@ -1012,7 +1222,7 @@ public sealed class MainForm : Form
                 (_noteBox.SelectionStart, _noteBox.SelectionLength, line);
         }
         _noteTabId = term.TabId;
-        _noteTitle.Text = "Note - " + SessionStore.StripExitedSuffix(page.Text);
+        ApplyNoteTitle(page);
         string text = new NoteStore(AppPaths.AppDir, term.TabId).Load()
             .Replace("\r\n", "\n").Replace("\n", "\r\n");
         _noteLoading = true;

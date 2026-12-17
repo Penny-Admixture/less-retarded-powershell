@@ -1213,3 +1213,24 @@ not retarded.
   ignore call fixed it. Record
   test/BreakTest/PC-RUN-U22-20261217.md. Click U to go live
   (also brings U21 note panel live; PC checkout was still U20).
+
+  U23 Dec 17, 2026: note title/divider, tab colors, history
+  focus. Penny screenshots: Note-cloud-fastlane title clipped
+  vertically; divider default should match screenshot about
+  60/40 and persist; cloud-fastlane Up seemed to lose ./run.bat;
+  tab right-click color swatches between Save Log As and Start
+  with Windows, two rows taller-than-wide aligned with menu
+  text, tab background and note header take the color, new tab
+  random unused color. Diagnosis on PC: cloud history file
+  intact with git pull / ./run.bat alternating; data was not
+  lost. Causes fixed: clicking already-selected tab did not
+  refocus terminal (Up went to note box), wrapped long-directory
+  prompts were not detected (_atPrompt never set, input/history
+  invisible), session saves during restore could write a partial
+  tab set, and session identity was not re-saved on submit.
+  Note autosave answer: automatic, 400 ms debounce after last
+  keystroke plus flush on switch/close/update/window close.
+  Divider is now persisted noteWidthRatio default 0.40, pre-U23
+  absolute width migrates once. Note title height equals top
+  bar height. Palette protan-safe by lightness/blue-yellow,
+  text contrast by luminance. PC test record pending below.

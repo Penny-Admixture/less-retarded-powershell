@@ -13,7 +13,8 @@ of that:
   Ctrl+Shift+Tab switch tabs, clicking switches tabs, and a `+` button
   opens a new tab. Each tab runs its own PowerShell session.
   Right-clicking a **tab name** shows a tab menu: New Tab, Duplicate Tab
-  (same shell, fresh session), Close Tab, Open Log, Save Log As.
+  (same shell, fresh session), Close Tab, Rename, Open Log, Save Log As,
+  two rows of tab color swatches, Start with Windows.
 - **Ctrl+A selects the entire tab history**, all the way back to when the
   tab was opened — the whole day's work, not just the visible screen.
   The primary copy path is: Ctrl+A, right-click the selection, Copy.
@@ -54,13 +55,25 @@ of that:
   Unattached text is sky blue. Copy and logs stay plain text.
 - **History belongs to the tab.** Each tab has a stable identity
   and its own persistent Up/Down history across rename, reorder,
-  restart, and dead-shell restart. A new tab starts clean. A
+  restart, update, and dead-shell restart. A submitted command
+  appends to the tab history file immediately and re-saves the
+  session identity. A new tab starts clean. A
   duplicate starts with a snapshot of the source, then diverges.
   The old shared history file is left untouched and never used,
   because its commands cannot be attributed to tabs reliably.
-- **Every tab has its own sidecar note (U21).** A plain text
+- **Tab color coding (U23).** Every tab wears a color; the note
+  header takes the selected tab color. Right-click a tab and pick
+  from two rows of swatches between Save Log As and Start with
+  Windows. New tabs auto-assign a random unused color (whole
+  palette only once every color is used). Colors persist per tab.
+- **Every tab has its own sidecar note (U21, U23).** A plain text
   editor panel on the right, toggled by the Note button in the tab
-  strip and resized by dragging its divider; both choices persist.
+  strip and resized by dragging its divider. The divider is a
+  persisted ratio of window width, default terminal about 60% /
+  note about 40%, maintained across restart, update, and resize.
+  The note title strip is the same height as the tab top bar.
+  Autosave is automatic: 400 ms after the last keystroke, plus a
+  flush on tab switch, tab close, update, and window close.
   Clicking a tab automatically shows that tab note, keyed by the
   same stable tab identity as its history, so rename, reorder, cd,
   and dead-shell restart keep it. Notes autosave to

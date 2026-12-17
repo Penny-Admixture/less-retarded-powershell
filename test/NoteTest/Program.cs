@@ -159,14 +159,15 @@ internal static class Program
             "toggle off gives the whole window back to tabs");
         toggle.Checked = true;
         Pump(100);
-        f.GetType().GetField("_noteWidth",
-            BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(f, 500);
+        f.GetType().GetField("_noteWidthRatio",
+            BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(f, 500.0 / f.ClientSize.Width);
         Call(f, "LayoutMain");
         Call(f, "SaveSession");
         string session = File.ReadAllText(Path.Combine(_app, "session.json"));
         Check(session.Contains("\"noteVisible\": true")
-            && session.Contains("\"noteWidth\": 500"),
-            "toggle and width persisted in session.json");
+            && session.Contains("\"noteWidth\": 500")
+            && session.Contains("\"noteWidthRatio\""),
+            "toggle and width ratio persisted in session.json");
 
         Box(f).Text = "coding only, edited last second";
         f.Close();
@@ -178,7 +179,7 @@ internal static class Program
         List<TabPage> p2 = Pages(f2);
         Check(p2.Count == 3 && Term(p2[0]).TabId == aId && Term(p2[1]).TabId == bId,
             "restart restores the same tab GUIDs");
-        Check((int)Field(f2, "_noteWidth")! == 500
+        Check(Math.Abs((int)Field(f2, "_noteWidth")! - 500) <= 2
             && (bool)Field(f2, "_noteVisible")!,
             "restart restores panel width and visibility");
         Select(f2, p2[0]);
