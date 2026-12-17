@@ -120,6 +120,7 @@ public sealed class MainForm : Form
     // default (Penny screenshot), persisted across restart and
     // update, and maintained when the window resizes.
     private double _noteWidthRatio = 0.40;
+    private bool _noteRatioPendingMigration;
     private string? _noteTabId;
     private bool _noteLoading;
     private bool _noteDirty;
@@ -203,11 +204,14 @@ public sealed class MainForm : Form
             _noteWidth = Math.Max(240, saved.NoteWidth);
             if (saved.NoteWidthRatio >= 0.15 && saved.NoteWidthRatio <= 0.60)
                 _noteWidthRatio = saved.NoteWidthRatio;
-            else if (ClientSize.Width > 0 && saved.NoteWidth > 0)
-                // Pre-U23 migration: her dragged absolute width
-                // (1326 on her big window) becomes its ratio once.
-                _noteWidthRatio = Math.Max(0.20, Math.Min(0.50,
-                    (double)saved.NoteWidth / ClientSize.Width));
+            else if (saved.NoteWidth > 0)
+                // Pre-U23 migration deferred to OnShown: client
+                // size in the constructor is not the real shown
+                // size at Penny DPI, so dividing there gave a
+                // bogus ratio. Her dragged absolute width (1326
+                // on her big window) becomes its ratio once the
+                // window is actually shown.
+                _noteRatioPendingMigration = true;
         }
         // No SaveSession yet: tabs are not restored, and saving
         // now would overwrite the real session with zero tabs.
@@ -269,6 +273,16 @@ public sealed class MainForm : Form
             _taskbarPropsApplied = true;
             TaskbarIdentity.ApplyWindowProperties(this);
         }
+        if (_noteRatioPendingMigration && ClientSize.Width > 0)
+        {
+            _noteRatioPendingMigration = false;
+            _noteWidthRatio = Math.Max(0.20, Math.Min(0.50,
+                (double)_noteWidth / ClientSize.Width));
+            SaveSession();
+        }
+        // Tab strip real height exists only once shown; lay out
+        // again so note title height matches the top bar.
+        LayoutMain();
         // U23: keyboard starts in the selected terminal, so Up
         // is history immediately after an update restart instead
         // of going to the tab strip or note box.
@@ -912,9 +926,11 @@ public sealed class MainForm : Form
     private ToolStripControlHost BuildSwatchHost(ContextMenuStrip menu)
     {
         const int cols = 6;
-        const int rowHeight = 30;
         int textWidth = TextRenderer.MeasureText(
             "Start with Windows", menu.Font).Width;
+        // Taller than wide even at Penny DPI, where the menu
+        // text (and therefore each cell) is wider.
+        int rowHeight = Math.Max(30, Math.Max(120, textWidth) / cols + 8);
         // Menu text starts after the image margin; 36 px at the
         // default font/DPI matches the other entries left edge.
         const int textLeft = 36;

@@ -144,7 +144,8 @@ internal static class Program
             new ContextMenuStrip())!;
         var swatches = (Panel)host.Control;
         Console.WriteLine("DIAG swatches=" + swatches.Size);
-        Check(swatches.Height == 60 && swatches.Width / 6 < 30,
+        Check(swatches.Height == 2 * Math.Max(30, swatches.Width / 6 + 8)
+            && swatches.Width / 6 < swatches.Height / 2,
             "swatches are two rows, taller than wide, clickable");
         Check(host.Margin.Left == 36,
             "swatch panel left aligns with menu text start");
