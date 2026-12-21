@@ -93,6 +93,11 @@ public sealed class MainForm : Form
 
     private readonly TabControl _tabs = new TabControl();
     private readonly TabPage _plusTab = new TabPage("+");
+    // U24: pinned new-tab button in the Note/CD/U cluster. The
+    // "+" tab page scrolls out of view when tabs overflow the
+    // strip; this button never does.
+    private readonly Button _plusButton = new Button();
+    private int _wheelRemainder;
     private readonly Button _updateButton = new Button();
     private readonly Button _folderButton = new Button();
     private readonly ToolTip _updateToolTip = new ToolTip();
@@ -152,8 +157,30 @@ public sealed class MainForm : Form
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.DrawItem += Tabs_DrawItem;
         _tabs.MouseDown += Tabs_MouseDown;
+        // U24: mouse wheel over the tab strip scrolls through
+        // tabs, browser style. Wheel down moves right (next
+        // tab), wheel up moves left (previous tab). Selecting
+        // the tab makes the native strip scroll it into view,
+        // which is how overflow tabs become reachable at all.
+        _tabs.MouseWheel += Tabs_MouseWheel;
         _tabs.TabPages.Add(_plusTab);
         Controls.Add(_tabs);
+
+        // U24 pinned plus: same tiny plus-sized button as CD/U,
+        // fixed just left of the Note toggle in PlaceUpdateButton
+        // so it is always visible no matter how many tabs there
+        // are. The "+" tab page stays for compatibility.
+        _plusButton.Text = "+";
+        _plusButton.FlatStyle = FlatStyle.Flat;
+        _plusButton.BackColor = TerminalControl.WashColor;
+        _plusButton.ForeColor = Color.White;
+        _plusButton.FlatAppearance.BorderColor = Color.FromArgb(150, 150, 150);
+        _plusButton.TabStop = false;
+        _updateToolTip.SetToolTip(_plusButton, "New tab.");
+        _plusButton.Click += (s, e) => NewTab();
+        _plusButton.MouseWheel += Tabs_MouseWheel;
+        Controls.Add(_plusButton);
+        _plusButton.BringToFront();
 
         // Self-update (U13): one tiny plus-sized button at the right
         // end of the tab strip. Click saves the session, starts the
@@ -186,6 +213,10 @@ public sealed class MainForm : Form
         _folderButton.Click += (s, e) => PickFolder();
         Controls.Add(_folderButton);
         _folderButton.BringToFront();
+        // U24: the whole top-right cluster sits on the tab
+        // strip, so wheel over any of it scrolls tabs too.
+        _updateButton.MouseWheel += Tabs_MouseWheel;
+        _folderButton.MouseWheel += Tabs_MouseWheel;
         Resize += (s, e) => LayoutMain();
         _tabs.HandleCreated += (s, e) => PlaceUpdateButton();
 
@@ -573,6 +604,71 @@ public sealed class MainForm : Form
         _noteToggle.Location = new Point(
             Math.Max(0, stripRight - (width * 2) - (width + 22) - 6), 2);
         _noteToggle.BringToFront();
+        // U24 pinned plus, fixed left of Note: + Note CD U.
+        // Always visible; tab overflow scrolls under the
+        // cluster, never over it.
+        _plusButton.Size = new Size(width, height);
+        _plusButton.Location = new Point(
+            Math.Max(0, _noteToggle.Left - width - 2), 2);
+        _plusButton.BringToFront();
+    }
+
+    // U24 pure tab-step logic, harness-tested: move `steps`
+    // tabs from `current` among `realCount` real tabs (the
+    // "+" page is not counted and never landed on), clamped
+    // at both ends, no wrap.
+    internal static int WheelTabIndex(int current, int realCount, int steps)
+    {
+        if (realCount <= 0)
+            return -1;
+        int next = current + steps;
+        if (next < 0)
+            next = 0;
+        if (next > realCount - 1)
+            next = realCount - 1;
+        return next;
+    }
+
+    private void Tabs_MouseWheel(object? sender, MouseEventArgs e)
+    {
+        // Only the strip scrolls tabs. Wheel over the terminal
+        // or note never reaches here (child controls), and
+        // wheel over empty page area below the strip is ignored.
+        if (sender == _tabs)
+        {
+            int stripBottom = TopBarHeight();
+            try
+            {
+                if (_tabs.TabPages.Count > 0)
+                    stripBottom = _tabs.GetTabRect(0).Bottom + 2;
+            }
+            catch { }
+            if (e.Location.Y > stripBottom)
+                return;
+        }
+        // Accumulate sub-notch deltas (trackpads, smooth
+        // wheels) so one notch of travel is one tab step.
+        _wheelRemainder += e.Delta;
+        int steps = 0;
+        while (_wheelRemainder <= -120)
+        {
+            steps++;
+            _wheelRemainder += 120;
+        }
+        while (_wheelRemainder >= 120)
+        {
+            steps--;
+            _wheelRemainder -= 120;
+        }
+        if (steps == 0)
+            return;
+        int real = RealTabCount();
+        int current = _tabs.SelectedIndex;
+        if (current < 0 || current >= real)
+            current = real - 1;
+        int next = WheelTabIndex(current, real, steps);
+        if (next >= 0 && next != _tabs.SelectedIndex)
+            _tabs.SelectedIndex = next;
     }
 
     private void PickFolder()
@@ -1175,6 +1271,7 @@ public sealed class MainForm : Form
             if (!_noteToggleLoading)
                 SaveSession();
         };
+        _noteToggle.MouseWheel += Tabs_MouseWheel;
         Controls.Add(_noteToggle);
         _noteToggle.BringToFront();
     }

@@ -1234,3 +1234,13 @@ not retarded.
   absolute width migrates once. Note title height equals top
   bar height. Palette protan-safe by lightness/blue-yellow,
   text contrast by luminance. PC U23Test 22/22, NoteTest 24/24, HistoryTest 27/27 Dec 17 2026. Record test/U23Test/PC-RUN-U23-20261217.md. Click U to go live.
+
+  U24 Dec 21, 2026: tab overflow. Penny: with many tabs the
+  plus button scrolls out of view. Fix: pinned "+" button
+  fixed left of Note in the Note/CD/U cluster, always
+  visible; mouse wheel over the tab strip (or the cluster)
+  scrolls through tabs, down = next, up = previous,
+  clamped, never lands on the "+" page, sub-notch deltas
+  accumulate, wheel below the strip ignored. VM build 0/0,
+  U24Test harness built; PC run and her eyes pending.
+  Click U to go live.
