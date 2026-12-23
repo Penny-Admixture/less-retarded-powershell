@@ -68,6 +68,8 @@ internal static class Program
 
         var tabs = (TabControl)Field(f, "_tabs")!;
         var plus = (Button)Field(f, "_plusButton")!;
+        var pull = (Button)Field(f, "_pullButton")!;
+        var run = (Button)Field(f, "_runButton")!;
         var note = (CheckBox)Field(f, "_noteToggle")!;
         var cd = (Button)Field(f, "_folderButton")!;
         var u = (Button)Field(f, "_updateButton")!;
@@ -98,16 +100,17 @@ internal static class Program
 
         Check(plus.Visible && plus.Left == plusLeft,
             "pinned plus unmoved with wrapped rows");
-        Check(plus.Right <= note.Left + 2
+        Check(plus.Right <= pull.Left + 2 && pull.Right <= run.Left + 2
+            && run.Right <= note.Left + 2
             && note.Right <= cd.Left + 2 && cd.Right <= u.Left + 2,
-            "cluster order + Note CD U preserved");
+            "cluster order + Pull Run Note CD U preserved");
         Check(u.Width >= 28 && u.Width <= 96,
             "cluster button width clamped, not stretched by wrap");
         Check(noteTitle.Height == u.Height,
             "note title height still exactly CD/U height");
 
         bool colorsOk = true;
-        for (int i = 0; i < tabs.TabPages.Count - 1; i++)
+        for (int i = 0; i < tabs.TabPages.Count; i++)
             if (!TabColors.IsPaletteColor(tabs.TabPages[i].Tag as string))
                 colorsOk = false;
         Check(colorsOk, "every real tab keeps a palette color");

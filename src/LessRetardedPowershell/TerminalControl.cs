@@ -1371,7 +1371,46 @@ public sealed class TerminalControl : Control
             error = "That folder does not exist: " + path;
             return false;
         }
-        foreach (char c in BuildChangeDirectoryCommand(path))
+        return TryRunCommand(BuildChangeDirectoryCommand(path), out error);
+    }
+
+    /// <summary>
+    /// U28 Pull/Run cluster buttons core. Same safety contract
+    /// as the U15 folder picker: only an idle prompt with an
+    /// empty input line receives the command. Injecting while
+    /// a command runs would feed that program's stdin (a pager,
+    /// a password prompt, run.bat itself), and replacing a
+    /// partly typed line would destroy her work, so both are
+    /// refused with a reason the caller shows. On success the
+    /// command is echoed and submitted exactly like typed
+    /// input plus Enter - it runs immediately, it is not just
+    /// populated on the prompt line - so history, the per-tab
+    /// log, and prompt parsing follow the normal path.
+    /// </summary>
+    public bool TryRunCommand(string command, out string error)
+    {
+        error = string.Empty;
+        if (_exited)
+        {
+            error = "This tab's shell has exited. Press Enter in the tab to restart it.";
+            return false;
+        }
+        if (!_atPrompt)
+        {
+            error = "A command is running in this tab. Try again when the prompt is back.";
+            return false;
+        }
+        if (_inputLine.Length > 0)
+        {
+            error = "There is an unfinished command on the prompt line. Run it or clear it first.";
+            return false;
+        }
+        if (command.Length == 0)
+        {
+            error = "No command to run.";
+            return false;
+        }
+        foreach (char c in command)
             InputChar(c);
         SubmitInputLine();
         return true;

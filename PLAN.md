@@ -1303,3 +1303,25 @@ not retarded.
   strip, cluster/note/colors preserved, wheel row two).
   VM build app + U27Test + U24Test 0 warnings 0 errors.
   PC run of U27Test pending Penny clicking U.
+
+  U28 Dec 23 2026 Pull/Run buttons + plus tab removed
+  (Penny: two small buttons between Note and +, one runs
+  git pull + Enter instantly, other runs .\run.bat + Enter
+  instantly, not just populate; then: remove the plus
+  button next to the tabs, superfluous, keep cluster plus).
+  Cluster order now + Pull Run Note CD U, text labels Pull
+  and Run at Note width. Core is TerminalControl
+  TryRunCommand with the U15 CD safety contract: idle
+  prompt + empty input line only; busy shell or half-typed
+  line refused with a message, never injected into a
+  running program's stdin. Accepted command echoes and
+  submits exactly like typed input plus Enter (history,
+  log, prompt parsing normal). The "+" TabPage is deleted
+  outright: NewTab appends, RealTabCount is TabPages.Count,
+  cycle wraps over all pages, draw/menu/save have no plus
+  special case; cluster sizing reads the first tab rect.
+  U28Test added (labels/order/width, no plus page, cluster
+  plus kept, append+select, partial refusal, echo executes,
+  busy refusal); U27Test cluster order updated. VM build
+  app + U28/U27/U24/Folder tests 0 warnings 0 errors.
+  PC run of U28Test pending Penny clicking U.

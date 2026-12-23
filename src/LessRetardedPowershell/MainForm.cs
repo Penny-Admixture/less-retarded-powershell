@@ -165,11 +165,17 @@ public sealed class MainForm : Form
     private static extern int DwmSetWindowAttribute(IntPtr hWnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     private readonly TabControl _tabs = new TabControl();
-    private readonly TabPage _plusTab = new TabPage("+");
-    // U24: pinned new-tab button in the Note/CD/U cluster. The
-    // "+" tab page scrolls out of view when tabs overflow the
-    // strip; this button never does.
+    // U24: pinned new-tab button in the top cluster. U28:
+    // the old "+" tab page next to the tabs is gone
+    // (superfluous - Penny); this cluster plus is the one
+    // and only plus, always visible.
     private readonly Button _plusButton = new Button();
+    // U28: Pull/Run buttons between + and Note. One click
+    // types the command into the active tab and hits Enter.
+    internal const string PullCommand = "git pull";
+    internal const string RunCommand = @".\run.bat";
+    private readonly Button _pullButton = new Button();
+    private readonly Button _runButton = new Button();
     private int _wheelRemainder;
     private readonly Button _updateButton = new Button();
     private readonly Button _folderButton = new Button();
@@ -246,13 +252,12 @@ public sealed class MainForm : Form
         // the tab makes the native strip scroll it into view,
         // which is how overflow tabs become reachable at all.
         _tabs.MouseWheel += Tabs_MouseWheel;
-        _tabs.TabPages.Add(_plusTab);
         Controls.Add(_tabs);
 
         // U24 pinned plus: same tiny plus-sized button as CD/U,
-        // fixed just left of the Note toggle in PlaceUpdateButton
+        // fixed at the left of the cluster in PlaceUpdateButton
         // so it is always visible no matter how many tabs there
-        // are. The "+" tab page stays for compatibility.
+        // are. U28: the only plus - no "+" tab page.
         _plusButton.Text = "+";
         _plusButton.FlatStyle = FlatStyle.Flat;
         _plusButton.BackColor = TerminalControl.WashColor;
@@ -264,6 +269,38 @@ public sealed class MainForm : Form
         _plusButton.MouseWheel += Tabs_MouseWheel;
         Controls.Add(_plusButton);
         _plusButton.BringToFront();
+
+        // U28 Pull/Run (Penny Dec 23 2026, cheerfully lazy):
+        // between + and Note, text labels so there is no
+        // guessing. Click runs the command in the active tab
+        // immediately - typed plus Enter, not just populated.
+        // Busy shell or half-typed line: refused with a
+        // message, never injected into a running program.
+        _pullButton.Text = "Pull";
+        _pullButton.FlatStyle = FlatStyle.Flat;
+        _pullButton.BackColor = TerminalControl.WashColor;
+        _pullButton.ForeColor = Color.White;
+        _pullButton.FlatAppearance.BorderColor = Color.FromArgb(150, 150, 150);
+        _pullButton.TabStop = false;
+        _updateToolTip.SetToolTip(_pullButton,
+            "Run git pull in this tab now.");
+        _pullButton.Click += (s, e) => RunClusterCommand(PullCommand);
+        _pullButton.MouseWheel += Tabs_MouseWheel;
+        Controls.Add(_pullButton);
+        _pullButton.BringToFront();
+
+        _runButton.Text = "Run";
+        _runButton.FlatStyle = FlatStyle.Flat;
+        _runButton.BackColor = TerminalControl.WashColor;
+        _runButton.ForeColor = Color.White;
+        _runButton.FlatAppearance.BorderColor = Color.FromArgb(150, 150, 150);
+        _runButton.TabStop = false;
+        _updateToolTip.SetToolTip(_runButton,
+            "Run .\\run.bat in this tab now.");
+        _runButton.Click += (s, e) => RunClusterCommand(RunCommand);
+        _runButton.MouseWheel += Tabs_MouseWheel;
+        Controls.Add(_runButton);
+        _runButton.BringToFront();
 
         // Self-update (U13): one tiny plus-sized button at the right
         // end of the tab strip. Click saves the session, starts the
@@ -528,8 +565,7 @@ public sealed class MainForm : Form
         // history file if the window dies between other saves.
         term.HistoryChanged += (s, e) => SaveSession();
         page.Controls.Add(term);
-        // Insert before the "+" tab, which always stays last.
-        _tabs.TabPages.Insert(_tabs.TabPages.Count - 1, page);
+        _tabs.TabPages.Add(page);
         _tabs.SelectedTab = page;
         if (!_restoringSession)
         {
@@ -597,8 +633,6 @@ public sealed class MainForm : Form
         };
         foreach (TabPage page in _tabs.TabPages)
         {
-            if (page == _plusTab)
-                continue;
             TerminalControl? term = TabTerminal(page);
             string dir = term != null ? term.CurrentDirectory : string.Empty;
             if (dir.Length == 0 && term != null)
@@ -617,7 +651,7 @@ public sealed class MainForm : Form
     private IEnumerable<string> UsedTabColors()
     {
         foreach (TabPage page in _tabs.TabPages)
-            if (page != _plusTab && page.Tag is string hex)
+            if (page.Tag is string hex)
                 yield return hex;
     }
 
@@ -627,7 +661,7 @@ public sealed class MainForm : Form
     private void FocusSelectedTerminal()
     {
         TabPage? page = _tabs.SelectedTab;
-        TerminalControl? term = page == null || page == _plusTab
+        TerminalControl? term = page == null
             ? null : TabTerminal(page);
         if (term != null && IsHandleCreated && !IsDisposed)
             BeginInvoke(new Action(() => { if (!term.IsDisposed) term.Focus(); }));
@@ -683,13 +717,12 @@ public sealed class MainForm : Form
         int height = 24;
         try
         {
-            int plus = _tabs.TabPages.IndexOf(_plusTab);
-            if (_tabs.IsHandleCreated && plus >= 0)
+            if (_tabs.IsHandleCreated && _tabs.TabPages.Count > 0)
             {
-                Rectangle rect = _tabs.GetTabRect(plus);
+                Rectangle rect = _tabs.GetTabRect(0);
                 // U27: clamp - if a wrapped row ever stretches
-                // the "+" tab, the cluster buttons must not
-                // stretch with it. Height stays one tab row.
+                // a tab, the cluster buttons must not stretch
+                // with it. Height stays one tab row.
                 if (rect.Width > 0)
                     width = Math.Max(28, Math.Min(rect.Width, 96));
                 if (rect.Height > 0) height = rect.Height;
@@ -707,12 +740,22 @@ public sealed class MainForm : Form
         _noteToggle.Location = new Point(
             Math.Max(0, stripRight - (width * 2) - (width + 22) - 6), 2);
         _noteToggle.BringToFront();
-        // U24 pinned plus, fixed left of Note: + Note CD U.
-        // Always visible; tab overflow scrolls under the
-        // cluster, never over it.
+        // U28 cluster order: + Pull Run Note CD U. Pull/Run
+        // get Note width so their text labels fit. Always
+        // visible; tab overflow wraps under the cluster,
+        // never over it.
+        int actionWidth = width + 22;
+        _runButton.Size = new Size(actionWidth, height);
+        _runButton.Location = new Point(
+            Math.Max(0, _noteToggle.Left - actionWidth - 2), 2);
+        _runButton.BringToFront();
+        _pullButton.Size = new Size(actionWidth, height);
+        _pullButton.Location = new Point(
+            Math.Max(0, _runButton.Left - actionWidth - 2), 2);
+        _pullButton.BringToFront();
         _plusButton.Size = new Size(width, height);
         _plusButton.Location = new Point(
-            Math.Max(0, _noteToggle.Left - width - 2), 2);
+            Math.Max(0, _pullButton.Left - width - 2), 2);
         _plusButton.BringToFront();
         // Keep the note title exactly CD/U height on every
         // relayout/DPI change, top-aligned with the buttons.
@@ -722,8 +765,7 @@ public sealed class MainForm : Form
     }
 
     // U24 pure tab-step logic, harness-tested: move `steps`
-    // tabs from `current` among `realCount` real tabs (the
-    // "+" page is not counted and never landed on), clamped
+    // tabs from `current` among `realCount` tabs, clamped
     // at both ends, no wrap.
     internal static int WheelTabIndex(int current, int realCount, int steps)
     {
@@ -777,10 +819,29 @@ public sealed class MainForm : Form
             _tabs.SelectedIndex = next;
     }
 
+    // U28: Pull/Run click. Runs the command in the active
+    // tab immediately (typed plus Enter via TryRunCommand).
+    // Refusal (busy shell, half-typed line, exited shell)
+    // shows the reason instead of injecting blindly.
+    private void RunClusterCommand(string command)
+    {
+        TabPage? page = _tabs.SelectedTab;
+        TerminalControl? term = page == null
+            ? null : TabTerminal(page);
+        if (term == null)
+            return;
+        if (!term.TryRunCommand(command, out string error))
+        {
+            MessageBox.Show(error, "Less Retarded Powershell",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        term.Focus();
+    }
+
     private void PickFolder()
     {
         TabPage? page = _tabs.SelectedTab;
-        TerminalControl? term = page == null || page == _plusTab
+        TerminalControl? term = page == null
             ? null : TabTerminal(page);
         if (term == null)
             return;
@@ -839,7 +900,7 @@ public sealed class MainForm : Form
     /// </summary>
     public void RenameTab(TabPage page, string title)
     {
-        if (page == _plusTab || title.Length == 0)
+        if (title.Length == 0)
             return;
         page.Text = title;
         if (page == _tabs.SelectedTab)
@@ -898,10 +959,7 @@ public sealed class MainForm : Form
             dir = term != null ? term.StartingDirectory : null;
         var titles = new List<string>();
         foreach (TabPage page in _tabs.TabPages)
-        {
-            if (page != _plusTab)
-                titles.Add(page.Text);
-        }
+            titles.Add(page.Text);
         string duplicateId = Guid.NewGuid().ToString("D");
         if (term != null)
         {
@@ -918,8 +976,6 @@ public sealed class MainForm : Form
 
     private void CloseTab(TabPage page)
     {
-        if (page == _plusTab)
-            return;
         TerminalControl? term = TabTerminal(page);
         // U21: flush, but never delete the note file. An orphan
         // notes/<guid>.txt is cheap; a destroyed note is not.
@@ -936,24 +992,10 @@ public sealed class MainForm : Form
             ShowNoteForSelected();
     }
 
-    private int RealTabCount()
-    {
-        int count = 0;
-        foreach (TabPage page in _tabs.TabPages)
-        {
-            if (page != _plusTab)
-                count++;
-        }
-        return count;
-    }
+    private int RealTabCount() => _tabs.TabPages.Count;
 
     private void Tabs_SelectedIndexChanged(object? sender, EventArgs e)
     {
-        if (_tabs.SelectedTab == _plusTab)
-        {
-            NewTab();
-            return;
-        }
         // Activation owns the keyboard. Without this, focus can
         // remain with the tab strip or prior control after a click,
         // making Up look like it belongs to the wrong tab.
@@ -978,18 +1020,12 @@ public sealed class MainForm : Form
         Rectangle rect = e.Bounds;
         bool selected = _tabs.SelectedIndex == e.Index;
         // U23 tab color coding: selected tab wears its full
-        // color, unselected tabs a muted blend toward the wash,
-        // plus tab stays ghost. Text flips black/white by fill
-        // luminance so every color stays readable.
-        Color fill;
-        if (page == _plusTab)
-            fill = selected ? Color.FromArgb(26, 34, 48)
-                : TerminalControl.WashColor;
-        else
-        {
-            Color tab = TabColors.Parse(TabColorHex(page));
-            fill = selected ? tab : Blend(tab, TerminalControl.WashColor, 0.78);
-        }
+        // color, unselected tabs a muted blend toward the wash.
+        // Text flips black/white by fill luminance so every
+        // color stays readable.
+        Color tab = TabColors.Parse(TabColorHex(page));
+        Color fill = selected ? tab
+            : Blend(tab, TerminalControl.WashColor, 0.78);
         using (Brush b = new SolidBrush(fill))
             e.Graphics.FillRectangle(b, rect);
         using (Pen outline = new Pen(selected
@@ -1010,8 +1046,7 @@ public sealed class MainForm : Form
             // box and Up looked like lost history. A tab click
             // always hands the keyboard to that terminal.
             for (int i = 0; i < _tabs.TabPages.Count; i++)
-                if (_tabs.TabPages[i] != _plusTab
-                    && _tabs.GetTabRect(i).Contains(e.Location))
+                if (_tabs.GetTabRect(i).Contains(e.Location))
                 {
                     _tabs.SelectedIndex = i;
                     FocusSelectedTerminal();
@@ -1024,8 +1059,6 @@ public sealed class MainForm : Form
         for (int i = 0; i < _tabs.TabPages.Count; i++)
         {
             TabPage page = _tabs.TabPages[i];
-            if (page == _plusTab)
-                continue;
             if (!_tabs.GetTabRect(i).Contains(e.Location))
                 continue;
             _tabMenuTarget = page;
@@ -1438,7 +1471,7 @@ public sealed class MainForm : Form
     private void ShowNoteForSelected()
     {
         TabPage? page = _tabs.SelectedTab;
-        TerminalControl? term = page == null || page == _plusTab
+        TerminalControl? term = page == null
             ? null : TabTerminal(page);
         if (page == null || term == null)
             return;
@@ -1498,11 +1531,10 @@ public sealed class MainForm : Form
         if (index < 0)
             return;
         int next = index + direction;
-        // Skip the "+" tab, which is always last.
-        if (next >= _tabs.TabPages.Count - 1)
+        if (next >= _tabs.TabPages.Count)
             next = 0;
         if (next < 0)
-            next = _tabs.TabPages.Count - 2;
+            next = _tabs.TabPages.Count - 1;
         _tabs.SelectedIndex = next;
     }
 }
