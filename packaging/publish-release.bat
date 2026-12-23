@@ -23,7 +23,7 @@ if exist src\LessRetardedPowershell\assets\LessRetardedPowershell.ico copy /Y sr
 copy /Y packaging\install.bat package\ >nul
 copy /Y packaging\README-ELLIOTT.txt package\ >nul
 set "ZIP=LessRetardedPowershell-v%VERSION%-win-x64.zip"
-powershell -NoProfile -Command "Compress-Archive -Path 'package\*' -DestinationPath '%ZIP%' -Force; $h=(Get-FileHash '%ZIP%' -Algorithm SHA256).Hash.ToLower(); Set-Content -NoNewline -Path '%ZIP%.sha256' -Value ($h + '  %ZIP%'); Write-Host ($h + '  %ZIP%')"
+powershell -NoProfile -Command "Compress-Archive -Path 'package\*' -DestinationPath '%ZIP%' -Force; $sha=[Security.Cryptography.SHA256]::Create(); $fs=[IO.File]::OpenRead('%ZIP%'); $h=([BitConverter]::ToString($sha.ComputeHash($fs))).Replace('-','').ToLower(); $fs.Close(); Set-Content -NoNewline -Path '%ZIP%.sha256' -Value ($h + '  %ZIP%'); Write-Host ($h + '  %ZIP%')"
 if errorlevel 1 goto FAILED
 gh release create v%VERSION% %ZIP% %ZIP%.sha256 --repo Penny-Admixture/less-retarded-powershell --title "Less Retarded Powershell %VERSION%" --notes "Portable Windows build. Unzip, run install.bat, then update any time with the U button. No git, no compiler, no admin. SHA256 checksum is in the .sha256 file and in the asset digest."
 if errorlevel 1 goto FAILED
