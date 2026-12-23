@@ -227,6 +227,16 @@ public sealed class MainForm : Form
 
         _tabs.BackColor = Color.Fuchsia;
         _tabs.ForeColor = Color.White;
+        // U27: dynamic tab rows (Penny Dec 23 2026: keep more
+        // tabs open than one row holds). Multiline wraps the
+        // strip to a second row only when tabs overflow the
+        // width - one row while they fit, no permanently
+        // allocated empty row, and further rows if she keeps
+        // going. Native wrap keeps owner-draw colors, the
+        // right-click menu, and click/wheel selection working
+        // on every row; the page area shrinks by the extra
+        // row height automatically.
+        _tabs.Multiline = true;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.DrawItem += Tabs_DrawItem;
         _tabs.MouseDown += Tabs_MouseDown;
@@ -677,7 +687,11 @@ public sealed class MainForm : Form
             if (_tabs.IsHandleCreated && plus >= 0)
             {
                 Rectangle rect = _tabs.GetTabRect(plus);
-                if (rect.Width > 0) width = rect.Width;
+                // U27: clamp - if a wrapped row ever stretches
+                // the "+" tab, the cluster buttons must not
+                // stretch with it. Height stays one tab row.
+                if (rect.Width > 0)
+                    width = Math.Max(28, Math.Min(rect.Width, 96));
                 if (rect.Height > 0) height = rect.Height;
             }
         }
@@ -730,14 +744,12 @@ public sealed class MainForm : Form
         // wheel over empty page area below the strip is ignored.
         if (sender == _tabs)
         {
-            int stripBottom = TopBarHeight();
-            try
-            {
-                if (_tabs.TabPages.Count > 0)
-                    stripBottom = _tabs.GetTabRect(0).Bottom + 2;
-            }
-            catch { }
-            if (e.Location.Y > stripBottom)
+            // U27: the strip can be two (or more) rows tall.
+            // TopBarHeight is the bottom of the lowest tab
+            // rect across all rows, so wheel over the second
+            // row scrolls tabs too; the old first-tab bottom
+            // would have ignored it as page area.
+            if (e.Location.Y > TopBarHeight())
                 return;
         }
         // Accumulate sub-notch deltas (trackpads, smooth

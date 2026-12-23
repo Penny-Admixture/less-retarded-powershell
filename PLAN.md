@@ -1285,3 +1285,21 @@ not retarded.
   panel X=33 width=246 exactly spanning "Start with Windows"
   text block, no black square; separator line 39..285,
   blank 39 px both sides.
+
+  U27 Dec 23 2026 dynamic tab rows (Penny: keep more tabs
+  open than one row holds; second row when plus has no
+  room, or always two rows, whichever easiest). Easiest
+  robust = native TabControl.Multiline: one row while tabs
+  fit, wraps to a second row on overflow, more rows if she
+  keeps going, unwraps when tabs close or window widens.
+  No empty row allocated. Owner-draw colors, right-click
+  menu, click selection work on every row unchanged.
+  Wheel-over-strip bottom is now the lowest row bottom
+  (TopBarHeight), so wheel over row two scrolls tabs.
+  Cluster +/Note/CD/U stays pinned top-right, button width
+  clamped 28..96 so a stretched wrapped "+" tab can never
+  stretch the cluster; note title height still exactly
+  CD/U height. U27Test added (wrap/unwrap, all rects inside
+  strip, cluster/note/colors preserved, wheel row two).
+  VM build app + U27Test + U24Test 0 warnings 0 errors.
+  PC run of U27Test pending Penny clicking U.
