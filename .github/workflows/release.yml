@@ -1,0 +1,113 @@
+name: release
+
+# U30: binary releases for people without a build environment.
+# Every push to main that bumps the version in the csproj builds
+# a self-contained single-file win-x64 exe on a Windows runner,
+# zips it with install.bat and the Elliott readme, writes a
+# SHA256 file, and publishes a GitHub Release tagged v<version>.
+# The app U button downloads that zip, verifies the checksum,
+# swaps, and restarts. No git or compiler on the user machine.
+# If the release for the current version already exists, the
+# run does nothing, so ordinary pushes are safe.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $csproj = Get-Content src/LessRetardedPowershell/LessRetardedPowershell.csproj -Raw
+          if ($csproj -notmatch '<Version>([0-9]+\.[0-9]+\.[0-9]+)</Version>') {
+            throw 'Version not found in csproj'
+          }
+          $version = $Matches[1]
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $version"
+
+      - name: Check whether release already exists
+        id: exists
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ steps.version.outputs.tag }}" --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "exists=true" >> $env:GITHUB_OUTPUT
+            Write-Host 'Release already exists, nothing to do.'
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+          }
+          exit 0
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.exists.outputs.exists == 'false'
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run binary updater tests
+        if: steps.exists.outputs.exists == 'false'
+        run: dotnet run --project test/BinaryUpdateTest
+
+      - name: Decode icon
+        if: steps.exists.outputs.exists == 'false'
+        shell: pwsh
+        run: |
+          $b64 = 'src/LessRetardedPowershell/assets/LessRetardedPowershell.ico.b64'
+          $ico = 'src/LessRetardedPowershell/assets/LessRetardedPowershell.ico'
+          if ((Test-Path $b64) -and -not (Test-Path $ico)) {
+            [IO.File]::WriteAllBytes($ico,
+              [Convert]::FromBase64String((Get-Content $b64 -Raw)))
+          }
+
+      - name: Publish self-contained single file
+        if: steps.exists.outputs.exists == 'false'
+        run: >
+          dotnet publish src/LessRetardedPowershell/LessRetardedPowershell.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
+          -o publish-release
+
+      - name: Package zip and checksum
+        if: steps.exists.outputs.exists == 'false'
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $stage = 'package'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item publish-release/LessRetardedPowershell.exe $stage/
+          if (Test-Path src/LessRetardedPowershell/assets/LessRetardedPowershell.ico) {
+            Copy-Item src/LessRetardedPowershell/assets/LessRetardedPowershell.ico $stage/
+          }
+          Copy-Item packaging/install.bat $stage/
+          Copy-Item packaging/README-ELLIOTT.txt $stage/
+          $zip = "LessRetardedPowershell-v$version-win-x64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Set-Content "$zip.sha256" -NoNewline
+          Write-Host "$zip sha256 $hash"
+
+      - name: Publish GitHub Release
+        if: steps.exists.outputs.exists == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $zip = "LessRetardedPowershell-v$version-win-x64.zip"
+          gh release create "${{ steps.version.outputs.tag }}" $zip "$zip.sha256" `
+            --repo "${{ github.repository }}" `
+            --title "Less Retarded Powershell $version" `
+            --notes "Portable Windows build. Unzip, run install.bat, then update any time with the U button. No git, no compiler, no admin. SHA256 checksum is in the .sha256 file and in the asset digest."
