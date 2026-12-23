@@ -129,3 +129,33 @@ them. Logs live in `%LOCALAPPDATA%\LessRetardedPowershell\logs\`.
 
 AppUserModelID: `PennyAdmixture.LessRetardedPowershell`.
 Full taskbar treatment (icon, shortcut) is Unit 2.
+
+## Updating without a build environment (U30, version 0.30.0)
+
+The U button has two paths. On Penny's machine, where the exe
+lives inside the git checkout and git plus the .NET SDK exist,
+U still does git pull --ff-only, rebuilds, swaps, and restarts
+(U13). Everywhere else - Elliott's machine, any portable
+install - U checks the latest GitHub Release, downloads the
+portable zip, verifies its SHA256 against the release asset
+digest or the published .sha256 file, stages it, swaps the exe
+via a copied helper process, and restarts. Tabs, notes,
+history, and settings live in
+%LOCALAPPDATA%\LessRetardedPowershell, outside the install
+folder, and are never touched; a session snapshot is taken
+before the swap anyway. Any failure keeps or restores the old
+exe, restarts it, and reports in plain English on next launch.
+
+Releases are built by .github/workflows/release.yml: a push to
+main with a new version in the csproj builds a self-contained
+single-file win-x64 exe (runtime bundled, nothing to install),
+zips it with packaging/install.bat and
+packaging/README-ELLIOTT.txt, writes the SHA256 file, and
+publishes the GitHub Release. First install is unzip plus
+install.bat: no admin, Desktop shortcut, SmartScreen
+"More info / Run anyway" because the exe is unsigned.
+
+Note: the repo is private, so release downloads need either a
+public repo or a token in the LRP_GITHUB_TOKEN environment
+variable or %LOCALAPPDATA%\LessRetardedPowershell\github-token.txt.
+No token is baked into the binary.

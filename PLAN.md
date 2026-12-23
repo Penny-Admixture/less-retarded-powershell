@@ -1352,3 +1352,16 @@ not retarded.
   window unwraps, hide notes gains width). VM build app +
   U29/U27/U28/U24/Folder/History/Note/U23/Control tests
   0 warnings 0 errors. PC run pending Penny clicking U.
+
+## U30 binary-release updater (2026-12-23, Penny order for Elliott)
+
+U button split: dev install (exe inside checkout + git + dotnet)
+keeps U13 pull/rebuild; binary install checks GitHub Releases,
+downloads portable zip, verifies SHA256 (asset digest or
+.sha256 file), staged helper swap with previous-exe backup and
+rollback, state snapshot, plain-English status on next launch.
+Version 0.30.0 in csproj, shown in window title. Release
+workflow builds self-contained single-file win-x64, packages
+install.bat + README-ELLIOTT.txt, publishes release + checksum.
+Tests: test/BinaryUpdateTest, 29/29 on VM. Repo private:
+anonymous download blocked until public or token supplied.

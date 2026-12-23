@@ -240,7 +240,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Less Retarded Powershell";
+        Text = "Less Retarded Powershell " + BinaryUpdate.CurrentVersion;
         StartPosition = FormStartPosition.CenterScreen;
 
         // Ghost shell: the form background is the transparency key
@@ -337,7 +337,7 @@ public sealed class MainForm : Form
         _updateButton.FlatAppearance.BorderColor = Color.FromArgb(150, 150, 150);
         _updateButton.TabStop = false;
         _updateToolTip.SetToolTip(_updateButton,
-            "Update: git pull, rebuild, restart. Tabs and logs are kept.");
+            "Update to the newest version and restart. Tabs, notes, and logs are kept.");
         _updateButton.Click += (s, e) => StartSelfUpdate();
         Controls.Add(_updateButton);
         _updateButton.BringToFront();
@@ -405,6 +405,16 @@ public sealed class MainForm : Form
         _tabs.SelectedIndexChanged += Tabs_SelectedIndexChanged;
         LayoutMain();
         ShowNoteForSelected();
+
+        // U30: one-time plain-English result from the binary
+        // updater helper, shown once after the restart it did.
+        string? updateStatus = BinaryUpdate.TakeStatus(AppPaths.AppDir);
+        if (updateStatus != null)
+        {
+            Shown += (sender, e) => MessageBox.Show(updateStatus,
+                "Less Retarded Powershell",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -935,20 +945,68 @@ public sealed class MainForm : Form
         }
     }
 
-    private void StartSelfUpdate()
+    private async void StartSelfUpdate()
     {
         FlushNote();
         SaveSession();
+        string canonical = Environment.ProcessPath ?? string.Empty;
+        bool dev = BinaryUpdate.IsDevInstall(canonical, SelfUpdate.RepoDir,
+            SelfUpdate.DefaultGitExe, SelfUpdate.DefaultDotnetExe);
         _updateButton.Enabled = false;
-        if (!SelfUpdate.TryStartHelper(out string error))
+        try
         {
-            _updateButton.Enabled = true;
-            MessageBox.Show("Could not start the updater, terminal left open: " + error,
+            if (dev)
+            {
+                // Penny path (U13): git pull, rebuild, restart.
+                if (!SelfUpdate.TryStartHelper(out string devError))
+                    throw new InvalidOperationException(devError);
+                Close();
+                return;
+            }
+            // Binary path (U30): no git, no compiler. Check the
+            // latest GitHub Release, download and verify while
+            // the terminal stays open, then hand the staged
+            // build to the helper for the swap and restart.
+            _updateButton.Text = "...";
+            BinaryUpdate.ReleaseInfo? release =
+                await BinaryUpdate.CheckLatestAsync(AppPaths.AppDir);
+            if (release == null)
+                throw new InvalidOperationException(
+                    "No downloadable release found yet.");
+            if (BinaryUpdate.CompareVersions(
+                    release.Version, BinaryUpdate.CurrentVersion) <= 0)
+            {
+                MessageBox.Show(
+                    "Already on the newest version (" +
+                    BinaryUpdate.CurrentVersion + ").",
+                    "Less Retarded Powershell",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            BinaryUpdate.StagedUpdate staged =
+                await BinaryUpdate.DownloadAndStageAsync(release, AppPaths.AppDir,
+                    text => BeginInvoke(new Action(() =>
+                        _updateToolTip.SetToolTip(_updateButton, text))));
+            FlushNote();
+            SaveSession();
+            if (!BinaryUpdate.TryStartApplyHelper(staged, out string error))
+                throw new InvalidOperationException(error);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Update did not happen, terminal left open: " + ex.Message,
                 "Less Retarded Powershell",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
         }
-        Close();
+        finally
+        {
+            if (!IsDisposed)
+            {
+                _updateButton.Text = "U";
+                _updateButton.Enabled = true;
+            }
+        }
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

@@ -42,6 +42,15 @@ internal static class Program
                 return SelfUpdate.RunFromArgs(args);
         }
 
+        // Binary-release update helper (U30): same copied-exe
+        // pattern, swaps a staged release build instead of
+        // pulling and rebuilding.
+        foreach (string arg in args)
+        {
+            if (arg == "--binary-update")
+                return BinaryUpdate.RunApplyFromArgs(args);
+        }
+
         // Taskbar identity (U8), step 1: the process AppUserModelID,
         // set before any window exists, so the taskbar never sees a
         // window without an identity. Logs to identity.log.
