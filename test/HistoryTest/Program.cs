@@ -38,7 +38,7 @@ internal static class Program
         foreach (TabPage p in Tabs(f).TabPages) if (p.Text != "+") r.Add(p);
         return r;
     }
-    private static TerminalControl Term(TabPage p) => (TerminalControl)p.Controls[0];
+    private static TerminalControl Term(TabPage p) => MainForm.TerminalFor(p)!; // U29 host panel
     private static bool AtPrompt(TerminalControl c) => Field(c, "_atPrompt") is bool b && b;
     private static List<string> History(TerminalControl c) =>
         new List<string>((List<string>)Field(c, "_history")!);

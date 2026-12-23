@@ -1325,3 +1325,30 @@ not retarded.
   busy refusal); U27Test cluster order updated. VM build
   app + U28/U27/U24/Folder tests 0 warnings 0 errors.
   PC run of U28Test pending Penny clicking U.
+
+  U29 Dec 23 2026 tab wrap threshold fix (Penny live:
+  Pull/Run work, adding tabs past visible room did not add
+  a second row until an absolute fuck ton; account for the
+  notes pane; then: threshold must subtract the + Pull Run
+  Note CD U cluster AND the sidebar/notes pane current
+  adjustable width queried live, splitter resize rewraps;
+  unlimited rows third/fourth/etc by actual window width
+  minus cluster/sidebar). Root cause: strip spanned whole
+  terminal width, cluster only overlaid it, native
+  Multiline wrapped at full width. Fix: _tabs is strip
+  only, width = window - live notes pane/splitter -
+  cluster; terminals moved to a host panel below the strip
+  at full terminal width, selected visible, rest hidden
+  alive; TabPages empty labels, static page->terminal
+  registry (TerminalFor for harnesses; older tests updated
+  off page.Controls). Cluster buttons square at row height
+  (U28 first-tab-rect sizing ballooned them once the "+"
+  page was gone), Pull/Run/Note +28. LayoutMain queries
+  notes ratio live on resize/splitter/toggle/new/close tab,
+  strip height = lowest row bottom, host below all rows.
+  U29Test added (pure width math, second row at visible
+  overflow, no rect under cluster, 18 tabs 3+ rows, host
+  full width/visibility, splitter wider rewraps, wider
+  window unwraps, hide notes gains width). VM build app +
+  U29/U27/U28/U24/Folder/History/Note/U23/Control tests
+  0 warnings 0 errors. PC run pending Penny clicking U.

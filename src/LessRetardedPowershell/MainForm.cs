@@ -165,6 +165,26 @@ public sealed class MainForm : Form
     private static extern int DwmSetWindowAttribute(IntPtr hWnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     private readonly TabControl _tabs = new TabControl();
+    // U29: _tabs is the STRIP ONLY. Its width is the actual
+    // available tab width - window minus the live notes pane
+    // minus the + Pull Run Note CD U cluster - so native
+    // Multiline wraps at the right threshold, unlimited rows.
+    // Terminals live in _terminalHost below the strip at full
+    // terminal width (under the cluster too); TabPages are
+    // empty labels, page -> terminal in _terminals. Before
+    // U29 the strip spanned the whole terminal width and the
+    // cluster merely overlaid it, so tabs slid under the
+    // cluster (and the notes pane edge) and only wrapped
+    // after a fuck ton of tabs (Penny live, Dec 23 2026).
+    private readonly Panel _terminalHost = new Panel();
+    private readonly Panel _clusterPanel = new Panel();
+    private static readonly Dictionary<TabPage, TerminalControl> _terminals =
+        new Dictionary<TabPage, TerminalControl>();
+
+    // Harness access (U29): terminals no longer live in
+    // TabPage.Controls, they live in the host panel.
+    internal static TerminalControl? TerminalFor(TabPage page) =>
+        _terminals.TryGetValue(page, out TerminalControl? term) ? term : null;
     // U24: pinned new-tab button in the top cluster. U28:
     // the old "+" tab page next to the tabs is gone
     // (superfluous - Penny); this cluster plus is the one
@@ -252,10 +272,14 @@ public sealed class MainForm : Form
         // the tab makes the native strip scroll it into view,
         // which is how overflow tabs become reachable at all.
         _tabs.MouseWheel += Tabs_MouseWheel;
+        _terminalHost.BackColor = Color.Fuchsia;
+        Controls.Add(_terminalHost);
+        _clusterPanel.BackColor = TerminalControl.WashColor;
+        Controls.Add(_clusterPanel);
         Controls.Add(_tabs);
 
         // U24 pinned plus: same tiny plus-sized button as CD/U,
-        // fixed at the left of the cluster in PlaceUpdateButton
+        // fixed at the left of the cluster in PlaceCluster
         // so it is always visible no matter how many tabs there
         // are. U28: the only plus - no "+" tab page.
         _plusButton.Text = "+";
@@ -338,7 +362,7 @@ public sealed class MainForm : Form
         _updateButton.MouseWheel += Tabs_MouseWheel;
         _folderButton.MouseWheel += Tabs_MouseWheel;
         Resize += (s, e) => LayoutMain();
-        _tabs.HandleCreated += (s, e) => PlaceUpdateButton();
+        _tabs.HandleCreated += (s, e) => LayoutMain();
 
         BuildNotePanel();
 
@@ -413,7 +437,7 @@ public sealed class MainForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        PlaceUpdateButton();
+        LayoutMain();
         // Per-window property store, once, on first Show. Runs here
         // (not OnHandleCreated) because the shell only persists the
         // store for a shown window, and the verifying read-back is
@@ -524,9 +548,22 @@ public sealed class MainForm : Form
 
     private TerminalControl? TabTerminal(TabPage page)
     {
-        if (page.Controls.Count == 0)
-            return null;
-        return page.Controls[0] as TerminalControl;
+        return _terminals.TryGetValue(page, out TerminalControl? term)
+            ? term : null;
+    }
+
+    // U29: only the selected tab terminal is visible in the
+    // host; the rest stay alive (shells keep running) hidden.
+    private void SyncTerminalVisibility()
+    {
+        TabPage? selected = _tabs.SelectedTab;
+        foreach (KeyValuePair<TabPage, TerminalControl> kv in _terminals)
+        {
+            bool show = kv.Key == selected;
+            kv.Value.Visible = show;
+            if (show)
+                kv.Value.BringToFront();
+        }
     }
 
     private void NewTab()
@@ -564,9 +601,14 @@ public sealed class MainForm : Form
         // tab identity/color/directory on disk can never lag the
         // history file if the window dies between other saves.
         term.HistoryChanged += (s, e) => SaveSession();
-        page.Controls.Add(term);
+        _terminals[page] = term;
+        _terminalHost.Controls.Add(term);
         _tabs.TabPages.Add(page);
         _tabs.SelectedTab = page;
+        SyncTerminalVisibility();
+        // A new tab can add a row: strip height and terminal
+        // host top move with it, immediately.
+        LayoutMain();
         if (!_restoringSession)
         {
             SaveSession();
@@ -711,40 +753,65 @@ public sealed class MainForm : Form
         return h > 0 ? h : TopBarHeight();
     }
 
-    private void PlaceUpdateButton()
+    // U29 cluster sizing, decoupled from tab rect width.
+    // U28 read the first tab rect, but with the "+" page gone
+    // that is a full PowerShell tab, so the cluster ballooned
+    // to ~96px buttons eating tab room. Buttons are square
+    // at tab-row height; Pull/Run/Note get +28 for their text.
+    private int ClusterButtonHeight()
     {
-        int width = 36;
-        int height = 24;
         try
         {
             if (_tabs.IsHandleCreated && _tabs.TabPages.Count > 0)
             {
-                Rectangle rect = _tabs.GetTabRect(0);
-                // U27: clamp - if a wrapped row ever stretches
-                // a tab, the cluster buttons must not stretch
-                // with it. Height stays one tab row.
-                if (rect.Width > 0)
-                    width = Math.Max(28, Math.Min(rect.Width, 96));
-                if (rect.Height > 0) height = rect.Height;
+                int h = _tabs.GetTabRect(0).Height;
+                if (h > 0)
+                    return h;
             }
         }
         catch { }
+        return Math.Max(24, Font.Height + 10);
+    }
+
+    private int ClusterButtonWidth() =>
+        Math.Max(28, Math.Min(ClusterButtonHeight(), 56));
+
+    // + Pull Run Note CD U, 2px gaps, 2px right margin.
+    // Pure, harness-tested (U29Test).
+    internal static int ClusterWidthFor(int buttonWidth)
+    {
+        int actionWidth = buttonWidth + 28;
+        return buttonWidth + actionWidth + actionWidth + actionWidth
+            + buttonWidth + buttonWidth + 12;
+    }
+
+    // Actual tab strip width: terminal width (window minus
+    // live notes pane and splitter) minus the cluster.
+    // Pure, harness-tested (U29Test).
+    internal static int TabStripWidthFor(int hostWidth, int clusterWidth) =>
+        Math.Max(120, hostWidth - clusterWidth - 4);
+
+    private void PlaceCluster(int hostRight, int stripHeight)
+    {
+        int width = ClusterButtonWidth();
+        int height = ClusterButtonHeight();
+        int actionWidth = width + 28;
+        _clusterPanel.Bounds = new Rectangle(
+            Math.Max(0, hostRight - ClusterWidthFor(width) - 4), 0,
+            ClusterWidthFor(width) + 4, Math.Max(height + 4, stripHeight));
         _updateButton.Size = new Size(width, height);
-        int stripRight = _tabs.Right;
-        _updateButton.Location = new Point(Math.Max(0, stripRight - width - 2), 2);
+        _updateButton.Location = new Point(Math.Max(0, hostRight - width - 2), 2);
         _updateButton.BringToFront();
         _folderButton.Size = new Size(width, height);
-        _folderButton.Location = new Point(Math.Max(0, stripRight - (width * 2) - 4), 2);
+        _folderButton.Location = new Point(Math.Max(0, hostRight - (width * 2) - 4), 2);
         _folderButton.BringToFront();
-        _noteToggle.Size = new Size(width + 22, height);
+        _noteToggle.Size = new Size(actionWidth, height);
         _noteToggle.Location = new Point(
-            Math.Max(0, stripRight - (width * 2) - (width + 22) - 6), 2);
+            Math.Max(0, hostRight - (width * 2) - actionWidth - 6), 2);
         _noteToggle.BringToFront();
-        // U28 cluster order: + Pull Run Note CD U. Pull/Run
-        // get Note width so their text labels fit. Always
-        // visible; tab overflow wraps under the cluster,
-        // never over it.
-        int actionWidth = width + 22;
+        // Cluster order: + Pull Run Note CD U, always visible,
+        // in its own reserved strip - tabs wrap before it,
+        // never under it (U29).
         _runButton.Size = new Size(actionWidth, height);
         _runButton.Location = new Point(
             Math.Max(0, _noteToggle.Left - actionWidth - 2), 2);
@@ -891,6 +958,15 @@ public sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        // U29: drop this window pages from the static registry
+        // so disposed terminals are never handed back out.
+        foreach (TabPage page in _tabs.TabPages)
+            _terminals.Remove(page);
+        base.OnFormClosed(e);
+    }
+
     /// <summary>
     /// Rename a tab and save the session immediately. The dialog is
     /// the usual path in; this method is the underlying operation
@@ -983,8 +1059,12 @@ public sealed class MainForm : Form
         if (term != null && _noteTabId == term.TabId)
             _noteTabId = null;
         _tabs.TabPages.Remove(page);
+        _terminals.Remove(page);
         term?.Dispose();
         page.Dispose();
+        SyncTerminalVisibility();
+        // Closing can unwrap a row; host reclaims the height.
+        LayoutMain();
         SaveSession();
         if (RealTabCount() == 0)
             Close();
@@ -999,6 +1079,7 @@ public sealed class MainForm : Form
         // Activation owns the keyboard. Without this, focus can
         // remain with the tab strip or prior control after a click,
         // making Up look like it belongs to the wrong tab.
+        SyncTerminalVisibility();
         ShowNoteForSelected();
         TabPage? page = _tabs.SelectedTab;
         TerminalControl? term = page == null ? null : TabTerminal(page);
@@ -1439,6 +1520,11 @@ public sealed class MainForm : Form
         if (w <= 0 || h <= 0)
             return;
         _noteTitle.Height = NoteTitleHeight();
+        // Notes pane width is queried live every layout:
+        // window resize and splitter drag both land here, so
+        // the strip rewraps against the current sidebar width,
+        // never a stale one (U29).
+        int hostWidth;
         if (_noteVisible)
         {
             int note = Math.Max(240, Math.Min((int)(w * 0.60),
@@ -1448,15 +1534,28 @@ public sealed class MainForm : Form
             _noteSplitter.Visible = true;
             _notePanel.Bounds = new Rectangle(w - note, 0, note, h);
             _noteSplitter.Bounds = new Rectangle(w - note - 6, 0, 6, h);
-            _tabs.Bounds = new Rectangle(0, 0, w - note - 6, h);
+            hostWidth = w - note - 6;
         }
         else
         {
             _notePanel.Visible = false;
             _noteSplitter.Visible = false;
-            _tabs.Bounds = new Rectangle(0, 0, w, h);
+            hostWidth = w;
         }
-        PlaceUpdateButton();
+        // Strip gets only the width tabs may actually use:
+        // host width minus the + Pull Run Note CD U cluster.
+        // Native Multiline then wraps at the true threshold,
+        // second/third/fourth rows as needed, no cap.
+        int clusterWidth = ClusterWidthFor(ClusterButtonWidth());
+        int stripWidth = TabStripWidthFor(hostWidth, clusterWidth);
+        _tabs.Bounds = new Rectangle(0, 0, stripWidth, h);
+        int stripHeight = TopBarHeight();
+        _tabs.Height = stripHeight;
+        PlaceCluster(hostWidth, stripHeight);
+        // Terminal keeps the full host width, cluster column
+        // included, below however many tab rows there are.
+        _terminalHost.Bounds = new Rectangle(
+            0, stripHeight, hostWidth, Math.Max(0, h - stripHeight));
     }
 
     private void FlushNote()

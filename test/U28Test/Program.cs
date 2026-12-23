@@ -107,7 +107,7 @@ internal static class Program
 
         bool plusPage = false;
         foreach (TabPage page in tabs.TabPages)
-            if (page.Text == "+" || page.Controls.Count == 0)
+            if (page.Text == "+" || MainForm.TerminalFor(page) == null)
                 plusPage = true;
         Check(!plusPage, "no superfluous + tab page next to the tabs");
         Check(plus.Visible && plus.Text == "+",
@@ -120,7 +120,7 @@ internal static class Program
             && tabs.SelectedIndex == tabs.TabPages.Count - 1,
             "new tab appends last and selects, no plus page to skip");
 
-        var term = (TerminalControl)tabs.SelectedTab!.Controls[0];
+        var term = MainForm.TerminalFor(tabs.SelectedTab!)!;
         Check(WaitPrompt(term, 30), "shell prompt in time");
 
         // Half-typed line is never destroyed.

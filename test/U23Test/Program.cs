@@ -41,7 +41,7 @@ internal static class Program
         foreach (TabPage p in Tabs(f).TabPages) if (p.Text != "+") r.Add(p);
         return r;
     }
-    private static TerminalControl Term(TabPage p) => (TerminalControl)p.Controls[0];
+    private static TerminalControl Term(TabPage p) => MainForm.TerminalFor(p)!; // U29 host panel
     private static string ColorOf(TabPage p) => p.Tag as string ?? "";
     private static void Pump(int ms)
     {

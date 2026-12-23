@@ -954,9 +954,7 @@ internal static class Program
         {
             if (page.Text == "+")
                 continue;
-            if (page.Controls.Count == 0)
-                continue;
-            if (page.Controls[0] is TerminalControl term)
+            if (MainForm.TerminalFor(page) is TerminalControl term)
                 result.Add((page, term));
         }
         return result;
