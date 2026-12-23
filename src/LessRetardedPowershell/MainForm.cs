@@ -44,11 +44,84 @@ internal static class GhostMenus
         public override Color SeparatorLight => TerminalControl.WashColor;
     }
 
+    // U26 separator geometry (Penny Dec 23 2026): she likes the
+    // separator lines not running the full menu width, with a
+    // blank gap on the left; the right side gets the same blank
+    // gap, so the line spans exactly the longest menu text
+    // ("Start with Windows" in the tab menu), centered. Pure
+    // function so the test harness can pin the symmetry.
+    internal static (int Left, int Right) SeparatorLine(
+        int itemWidth, int textWidth)
+    {
+        int lineWidth = Math.Max(0, Math.Min(itemWidth, textWidth));
+        int left = (itemWidth - lineWidth) / 2;
+        return (left, left + lineWidth);
+    }
+
+    // Width of the menu image/check gutter, which is also the
+    // menu text left edge. Internal WinForms property, read by
+    // reflection with a measured fallback (33 px at Penny DPI,
+    // PC-verified Dec 23 2026: swatch host laid out at X=33).
+    internal static int ImageMarginWidth(ContextMenuStrip menu)
+    {
+        try
+        {
+            object? bounds = typeof(ToolStripDropDownMenu)
+                .GetProperty("ImageMarginBounds",
+                    System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance)
+                ?.GetValue(menu);
+            if (bounds is Rectangle rect && rect.Width > 0)
+                return rect.Width;
+        }
+        catch
+        {
+            // Fall through to the measured default.
+        }
+        return 33;
+    }
+
+    private sealed class GhostRenderer : ToolStripProfessionalRenderer
+    {
+        public GhostRenderer() : base(new GhostColorTable()) { }
+
+        protected override void OnRenderSeparator(
+            ToolStripSeparatorRenderEventArgs e)
+        {
+            if (e.Vertical)
+            {
+                base.OnRenderSeparator(e);
+                return;
+            }
+            // Line length = longest item text in this menu, so
+            // in the tab menu it ends where "Start with Windows"
+            // text ends, with equal blank space both sides.
+            int textWidth = 0;
+            if (e.Item.Owner != null)
+            {
+                foreach (ToolStripItem item in e.Item.Owner.Items)
+                {
+                    if (string.IsNullOrEmpty(item.Text))
+                        continue;
+                    int w = TextRenderer.MeasureText(
+                        item.Text, e.Item.Owner.Font).Width;
+                    if (w > textWidth)
+                        textWidth = w;
+                }
+            }
+            (int left, int right) = SeparatorLine(
+                e.Item.Size.Width, textWidth);
+            int y = e.Item.Size.Height / 2;
+            using (Pen pen = new Pen(Color.FromArgb(150, 150, 150)))
+                e.Graphics.DrawLine(pen, left, y, right, y);
+        }
+    }
+
     public static void Apply(ContextMenuStrip menu)
     {
         menu.BackColor = TerminalControl.WashColor;
         menu.ForeColor = Color.White;
-        menu.Renderer = new ToolStripProfessionalRenderer(new GhostColorTable());
+        menu.Renderer = new GhostRenderer();
         menu.Opened += (s, e) =>
         {
             try
@@ -1005,11 +1078,12 @@ public sealed class MainForm : Form
 
         menu.Items.Add(new ToolStripSeparator());
 
-        // U23 color swatches: two rows between dividers, below
-        // Save Log As and above Start with Windows. The panel
-        // left edge aligns with menu text start and its right
-        // edge with the end of "Start with Windows" text, with
-        // the same blank gap on the right the menu already has.
+        // U23/U25 color swatches: one row of 7 between dividers,
+        // below Save Log As and above Start with Windows. The
+        // panel left edge aligns with menu text start and its
+        // right edge with the end of "Start with Windows" text,
+        // with the same blank gap on the right the menu already
+        // has (U26 margin fix in BuildSwatchHost).
         var colorLabel = new ToolStripMenuItem("Tab Color");
         colorLabel.ForeColor = Color.White;
         colorLabel.Enabled = false;
@@ -1052,9 +1126,6 @@ public sealed class MainForm : Form
         // Taller than wide even at Penny DPI, where the menu
         // text (and therefore each cell) is wider.
         int rowHeight = Math.Max(30, Math.Max(120, textWidth) / cols + 8);
-        // Menu text starts after the image margin; 36 px at the
-        // default font/DPI matches the other entries left edge.
-        const int textLeft = 36;
         var panel = new Panel
         {
             Width = Math.Max(120, textWidth),
@@ -1112,12 +1183,23 @@ public sealed class MainForm : Form
             if (index >= 0 && index < TabColors.Palette.Length)
                 _updateToolTip.SetToolTip(panel, TabColors.Palette[index].Name);
         };
+        // U26 (Penny Dec 23 2026 screenshot): the dropdown layout
+        // already places this host at the menu text left edge
+        // (after the image margin), so the old 36 px left margin
+        // double-counted the gutter and left a black unselectable
+        // square one swatch wide left of the yellow swatch.
+        // Swatches scoot one cell left; panel spans text start to
+        // the end of "Start with Windows". Right margin equals
+        // the left gutter width, so menu width is gutter + text
+        // + gutter: blank space matches both sides and the
+        // centered separator lines end exactly at the text end.
         var host = new ToolStripControlHost(panel)
         {
             AutoSize = false,
             Width = panel.Width,
             Height = panel.Height,
-            Margin = new Padding(textLeft, 2, 12, 2),
+            Margin = new Padding(0, 2,
+                GhostMenus.ImageMarginWidth(menu), 2),
             Padding = new Padding(0)
         };
         return host;

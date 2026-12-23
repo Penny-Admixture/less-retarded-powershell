@@ -1264,3 +1264,24 @@ not retarded.
   then least-used, unselected blend stronger. VM build 0/0.
   PC BreakTest 17/17 incl child sleeper tree-killed verified
   dead, other tab untouched. Click U to go live.
+
+  U26 Dec 23 2026 menu polish (Penny screenshot): Tab Color
+  swatches offset one cell right with a black unselectable
+  square left of yellow - dropdown layout already places the
+  swatch host at menu text left, so the 36 px left margin
+  double-counted the image gutter. Left margin removed,
+  right margin = gutter width: swatches scoot one cell left,
+  panel spans text start to end of "Start with Windows",
+  menu width = gutter + text + gutter.
+  Separator lines: Penny likes them not full width with left
+  blank gap; GhostRenderer now draws each separator spanning
+  the longest menu text, centered, same blank gap right side,
+  ending where "Start with Windows" text ends. U23Test
+  geometry checks updated to U25/U26 reality (Tab Color label,
+  one row of 7, margin 0/gutter, separator symmetry). Click U to
+  go live.
+  PC render verified Dec 23 2026 (offscreen menu harness,
+  temp folder, her terminal untouched): menu 324 wide, swatch
+  panel X=33 width=246 exactly spanning "Start with Windows"
+  text block, no black square; separator line 39..285,
+  blank 39 px both sides.

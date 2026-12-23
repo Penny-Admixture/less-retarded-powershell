@@ -144,23 +144,34 @@ internal static class Program
             labels.Add(item is ToolStripSeparator ? "|"
                 : item is ToolStripControlHost ? "SWATCHES" : item.Text ?? "");
         Check(string.Join(",", labels) ==
-            "New Tab,Duplicate Tab,Close Tab,Rename,|,Open Log,Save Log As,|,SWATCHES,|,Start with Windows",
+            "New Tab,Duplicate Tab,Close Tab,Rename,|,Open Log,Save Log As,|,Tab Color,SWATCHES,|,Start with Windows",
             "swatches between dividers below Save Log As, above Start with Windows");
         var host = (ToolStripControlHost)Call(f, "BuildSwatchHost",
             new ContextMenuStrip())!;
         var swatches = (Panel)host.Control;
-        Check(swatches.Height == 2 * Math.Max(30, swatches.Width / 6 + 8)
-            && swatches.Width / 6 < swatches.Height / 2,
-            "swatches are two rows, taller than wide, clickable");
-        Check(host.Margin.Left == 36,
-            "swatch panel left aligns with menu text start");
+        Check(swatches.Height == Math.Max(30, swatches.Width / 7 + 8),
+            "swatches are one row of 7, clickable");
+        // U26: dropdown layout already places the host at the
+        // menu text left edge; a left margin double-counted the
+        // gutter (black square left of yellow). Margin moved to
+        // the right, menu width unchanged.
+        Check(host.Margin.Left == 0
+            && host.Margin.Right
+                == GhostMenus.ImageMarginWidth(new ContextMenuStrip()),
+            "swatch panel scooted one cell left, no black placeholder");
+        // U26 separator: line spans longest menu text, centered,
+        // equal blank space both sides.
+        (int sepLeft, int sepRight) = GhostMenus.SeparatorLine(400, 285);
+        Check(sepRight - sepLeft == 285
+            && Math.Abs(sepLeft - (400 - sepRight)) <= 1,
+            "separator line symmetric inset, spans Start with Windows text");
         int textWidth = TextRenderer.MeasureText(
             "Start with Windows", new ContextMenuStrip().Font).Width;
         Check(Math.Abs(swatches.Width - Math.Max(120, textWidth)) <= 2,
             "swatch panel right aligns with Start with Windows text end");
 
         // Click first swatch: assigns, persists, note header follows.
-        int cellW = swatches.Width / 6;
+        int cellW = swatches.Width / 7;
         swatches.GetType().GetMethod("OnMouseClick",
             BindingFlags.NonPublic | BindingFlags.Instance)!
             .Invoke(swatches, new object[] {
