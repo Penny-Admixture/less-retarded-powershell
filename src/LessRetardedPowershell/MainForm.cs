@@ -555,18 +555,24 @@ public sealed class MainForm : Form
     // the note title text can never clip vertically again.
     private int TopBarHeight()
     {
+        // U25: full tab-bar height = bottom of the tallest tab
+        // rect, not the "+" tab height + 4. At Penny DPI the
+        // old value (and the 32 fallback) was about half the
+        // real strip, so the Note title bar was cut off
+        // halfway down the tab bar.
         try
         {
-            int plus = _tabs.TabPages.IndexOf(_plusTab);
-            if (_tabs.IsHandleCreated && plus >= 0)
+            if (_tabs.IsHandleCreated)
             {
-                Rectangle rect = _tabs.GetTabRect(plus);
-                if (rect.Height > 0)
-                    return Math.Max(30, rect.Height + 4);
+                int bottom = 0;
+                for (int i = 0; i < _tabs.TabPages.Count; i++)
+                    bottom = Math.Max(bottom, _tabs.GetTabRect(i).Bottom);
+                if (bottom > 0)
+                    return Math.Max(30, bottom + 2);
             }
         }
         catch { }
-        return 32;
+        return Math.Max(32, Font.Height + 14);
     }
 
     private void ApplyNoteTitle(TabPage page)
@@ -575,7 +581,17 @@ public sealed class MainForm : Form
         Color fill = TabColors.Parse(TabColorHex(page));
         _noteTitle.BackColor = fill;
         _noteTitle.ForeColor = TabColors.TextOn(fill);
-        _noteTitle.Height = TopBarHeight();
+        _noteTitle.Height = NoteTitleHeight();
+    }
+
+    // U25: Note title bar matches the CD/U buttons exactly -
+    // same height, same top offset - so its text sits on the
+    // same baseline band as the tab strip cluster and
+    // descenders (g, y, p in "Note - finn-game") never clip.
+    private int NoteTitleHeight()
+    {
+        int h = _updateButton.Height;
+        return h > 0 ? h : TopBarHeight();
     }
 
     private void PlaceUpdateButton()
@@ -611,6 +627,11 @@ public sealed class MainForm : Form
         _plusButton.Location = new Point(
             Math.Max(0, _noteToggle.Left - width - 2), 2);
         _plusButton.BringToFront();
+        // Keep the note title exactly CD/U height on every
+        // relayout/DPI change, top-aligned with the buttons.
+        _noteTitle.AutoSize = false;
+        _noteTitle.Height = NoteTitleHeight();
+        _notePanel.Padding = new Padding(0, 2, 0, 0);
     }
 
     // U24 pure tab-step logic, harness-tested: move `steps`
@@ -882,7 +903,7 @@ public sealed class MainForm : Form
         else
         {
             Color tab = TabColors.Parse(TabColorHex(page));
-            fill = selected ? tab : Blend(tab, TerminalControl.WashColor, 0.45);
+            fill = selected ? tab : Blend(tab, TerminalControl.WashColor, 0.78);
         }
         using (Brush b = new SolidBrush(fill))
             e.Graphics.FillRectangle(b, rect);
@@ -989,6 +1010,10 @@ public sealed class MainForm : Form
         // left edge aligns with menu text start and its right
         // edge with the end of "Start with Windows" text, with
         // the same blank gap on the right the menu already has.
+        var colorLabel = new ToolStripMenuItem("Tab Color");
+        colorLabel.ForeColor = Color.White;
+        colorLabel.Enabled = false;
+        menu.Items.Add(colorLabel);
         menu.Items.Add(BuildSwatchHost(menu));
 
         menu.Items.Add(new ToolStripSeparator());
@@ -1021,7 +1046,7 @@ public sealed class MainForm : Form
 
     private ToolStripControlHost BuildSwatchHost(ContextMenuStrip menu)
     {
-        const int cols = 6;
+        const int cols = 7;
         int textWidth = TextRenderer.MeasureText(
             "Start with Windows", menu.Font).Width;
         // Taller than wide even at Penny DPI, where the menu
@@ -1033,7 +1058,7 @@ public sealed class MainForm : Form
         var panel = new Panel
         {
             Width = Math.Max(120, textWidth),
-            Height = rowHeight * 2,
+            Height = rowHeight,
             BackColor = TerminalControl.WashColor,
             Margin = new Padding(0),
             Cursor = Cursors.Hand
@@ -1194,12 +1219,16 @@ public sealed class MainForm : Form
     {
         _notePanel.BackColor = TerminalControl.WashColor;
         _noteTitle.Dock = DockStyle.Top;
+        // U25: Label AutoSize defaults true and shrinks a
+        // docked label to its font height - about half the
+        // tab bar. Off, so Height = full tab-bar height.
+        _noteTitle.AutoSize = false;
         _noteTitle.Height = TopBarHeight();
         _noteTitle.Font = _tabs.Font;
         _noteTitle.ForeColor = Color.White;
         _noteTitle.BackColor = Color.FromArgb(26, 34, 48);
         _noteTitle.TextAlign = ContentAlignment.MiddleLeft;
-        _noteTitle.Padding = new Padding(8, 0, 0, 0);
+        _noteTitle.Padding = new Padding(8, 0, 0, 2);
         _noteTitle.Text = "Note";
         _noteBox.Dock = DockStyle.Fill;
         _noteBox.Multiline = true;
@@ -1282,7 +1311,7 @@ public sealed class MainForm : Form
         int h = ClientSize.Height;
         if (w <= 0 || h <= 0)
             return;
-        _noteTitle.Height = TopBarHeight();
+        _noteTitle.Height = NoteTitleHeight();
         if (_noteVisible)
         {
             int note = Math.Max(240, Math.Min((int)(w * 0.60),

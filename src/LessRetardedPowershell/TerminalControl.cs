@@ -304,6 +304,7 @@ public sealed class TerminalControl : Control
     // output arrives within 2.5 s of the event, the app escalates to
     // kill-and-respawn and says so on screen.
     private bool _breakPending;
+    private DateTime _lastBreakUtc = DateTime.MinValue;
     private readonly System.Windows.Forms.Timer _breakTimer;
 
     // SGR state.
@@ -400,7 +401,7 @@ public sealed class TerminalControl : Control
         // 2.5 s of a Ctrl-C event, the event did not interrupt it and
         // the app escalates to kill-and-respawn.
         _breakTimer = new System.Windows.Forms.Timer();
-        _breakTimer.Interval = 2500;
+        _breakTimer.Interval = 1200;
         _breakTimer.Tick += (s, e) => OnBreakTimeout();
 
         // Per-tab log: one file per session, named with the session start
@@ -852,15 +853,18 @@ public sealed class TerminalControl : Control
         foreach (char c in text)
             FeedChar(c);
 
-        // Any real output after a break means the shell responded to
-        // the Ctrl-C event — cancel the kill-and-respawn escalation.
-        if (_breakPending)
+        DetectPrompt();
+
+        // U25: only the shell prompt coming back cancels the
+        // kill escalation. The old rule - any output cancels -
+        // meant a chatty program (build logs, servers) that
+        // ignored Ctrl-C cancelled its own kill forever:
+        // "[break sent]" and nothing ever closed.
+        if (_breakPending && _atPrompt)
         {
             _breakPending = false;
             _breakTimer.Stop();
         }
-
-        DetectPrompt();
         AfterOutputChanged();
     }
 
@@ -1506,10 +1510,28 @@ public sealed class TerminalControl : Control
             RestartExitedShell();
             return;
         }
+        // U25: a second Ctrl+Shift+C while a break is pending
+        // (or within a few seconds of the last one, in case
+        // prompt detection thought we were idle) skips the
+        // grace wait and force-kills the process tree now.
+        bool secondPress = _breakPending
+            || (DateTime.UtcNow - _lastBreakUtc).TotalSeconds < 4;
+        _lastBreakUtc = DateTime.UtcNow;
+        if (secondPress && !_atPrompt)
+        {
+            _breakPending = false;
+            _breakTimer.Stop();
+            AppendNote("[break: forcing kill of process tree, restarting shell]");
+            RespawnSession();
+            return;
+        }
+        // U25 latency: say so immediately, before the helper
+        // round-trip, so the press never looks ignored.
+        AppendNote("[break sent - waiting up to 1.2s, press again to force kill]");
+        Refresh();
         PipeBreakResult result = _session.Break();
         if (result == PipeBreakResult.CtrlCEventSent)
         {
-            AppendNote("[break sent]");
             // U22: at an idle prompt there is nothing to interrupt
             // and pwsh may print nothing back; do not let the
             // no-response timer respawn a healthy shell and lose
@@ -1537,7 +1559,7 @@ public sealed class TerminalControl : Control
         if (!_breakPending)
             return;
         _breakPending = false;
-        AppendNote("[break: no response, restarting shell]");
+        AppendNote("[break: no response, killing process tree, restarting shell]");
         RespawnSession();
     }
 

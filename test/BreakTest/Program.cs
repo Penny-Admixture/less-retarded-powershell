@@ -103,6 +103,54 @@ internal static class Program
         Check(rb.WaitFor("AFTER_IDLE_B", 15), "tab B answers after idle break");
         Check(b.ProcessId == pidB && b.IsRunning, "tab B shell not respawned by idle break");
 
+        // U25: stubborn native child tree. Launch a child
+        // pwsh sleeper from tab A, then Respawn (the break
+        // escalation path). Old code killed only the shell
+        // and orphaned the child; KillTree must kill both
+        // and verify. Also a chatty loop must not matter:
+        // escalation no longer cancels on output (UI logic).
+        a.WriteText("$p = Start-Process pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 120' -PassThru; echo CHILD_PID_IS_$($p.Id)\r\n");
+        Check(ra.WaitFor("CHILD_PID_IS_", 15), "child sleeper launched from tab A");
+        int childPid = 0;
+        // Wait for the OUTPUT line (marker + digits), not the
+        // echoed command which contains the marker first.
+        for (int i = 0; i < 150 && childPid == 0; i++)
+        {
+            string t = ra.Text;
+            int m = t.LastIndexOf("CHILD_PID_IS_");
+            if (m >= 0 && m + 13 < t.Length && char.IsDigit(t[m + 13]))
+                break;
+            Thread.Sleep(100);
+        }
+        string textA = ra.Text;
+        int at = textA.LastIndexOf("CHILD_PID_IS_");
+        if (at >= 0)
+        {
+            string tail = textA.Substring(at + 13);
+            string digits = "";
+            foreach (char c in tail)
+            {
+                if (char.IsDigit(c)) digits += c;
+                else if (digits.Length > 0) break;
+            }
+            int.TryParse(digits, out childPid);
+        }
+        Console.WriteLine("CHILD-PID=" + childPid);
+        Check(childPid > 0, "child pid parsed");
+        bool childAliveBefore = false;
+        try { childAliveBefore = !System.Diagnostics.Process.GetProcessById(childPid).HasExited; }
+        catch { }
+        Check(childAliveBefore, "child alive before respawn");
+        a.Respawn();
+        Thread.Sleep(500);
+        bool childAliveAfter = false;
+        try { childAliveAfter = !System.Diagnostics.Process.GetProcessById(childPid).HasExited; }
+        catch { childAliveAfter = false; }
+        Check(!childAliveAfter, "U25 child tree killed by respawn, not orphaned");
+        var ra2 = new Reader(a);
+        a.WriteText("echo AFTER_RESPAWN_A\r\n");
+        Check(ra2.WaitFor("AFTER_RESPAWN_A", 15), "tab A new shell answers after tree kill");
+
         a.Dispose();
         b.Dispose();
         Console.WriteLine("VERDICT " + (_fail == 0 ? "PASS" : "FAIL")

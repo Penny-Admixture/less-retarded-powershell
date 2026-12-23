@@ -1244,3 +1244,23 @@ not retarded.
   accumulate, wheel below the strip ignored. VM build 0/0,
   U24Test harness built; PC run and her eyes pending.
   Click U to go live.
+
+  U25 Dec 23 2026: Penny Ctrl+Shift+C "[break sent]" then
+  "[break: no response, restarting shell]" but program never
+  closed (finn-game tab stuck). Root causes: (1) any output
+  cancelled kill escalation, so chatty programs ignoring
+  Ctrl-C cancelled their own kill; (2) escalation terminated
+  only pwsh, orphaning the real program. Fix: escalation
+  cancels only when prompt returns; second press forces;
+  grace 2.5s -> 1.2s with immediate status note; per-tab job
+  object (kill-on-close, breakaway-ok) assigned suspended at
+  spawn; KillTree = TerminateJobObject + descendant snapshot
+  terminate + verify dead, used by break fallback, respawn,
+  dispose. Note title: AutoSize off, height exactly CD/U
+  button height, top-aligned, descenders no clip. Tab
+  colors exact spec: 7 swatches right-click menu below Save
+  Log As above Start with Windows, persisted, Note-<name>
+  label matches selected tab color, new tab random unused
+  then least-used, unselected blend stronger. VM build 0/0.
+  PC BreakTest 17/17 incl child sleeper tree-killed verified
+  dead, other tab untouched. Click U to go live.

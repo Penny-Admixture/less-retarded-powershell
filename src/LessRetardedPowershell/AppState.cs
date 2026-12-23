@@ -381,6 +381,8 @@ public static class TabColors
 {
     public static readonly (string Name, string Hex)[] Palette =
     {
+        // U25 exact spec: 7 swatches in the tab right-click
+        // menu, below Save Log As, above Start with Windows.
         ("yellow", "#FFD400"),
         ("sky blue", "#00B0FF"),
         ("mint", "#69F0AE"),
@@ -388,11 +390,6 @@ public static class TabColors
         ("pink", "#FF7EB6"),
         ("amber", "#FFAB40"),
         ("teal", "#00E5CC"),
-        ("periwinkle", "#8FA8FF"),
-        ("lime", "#C6FF00"),
-        ("violet", "#7C4DFF"),
-        ("pale blue", "#B3E5FC"),
-        ("white", "#FFFFFF"),
     };
 
     public static bool IsPaletteColor(string? hex)
@@ -431,17 +428,18 @@ public static class TabColors
     /// </summary>
     public static string PickUnused(IEnumerable<string> used, Random? random = null)
     {
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // U25: random among unused colors until all 7 are in
+        // use, then random among the least-used colors.
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in Palette) counts[c.Hex] = 0;
         foreach (string hex in used)
-            if (IsPaletteColor(hex))
-                taken.Add(hex);
-        var free = new List<string>();
+            if (IsPaletteColor(hex)) counts[hex.ToUpperInvariant()]++;
+        int min = int.MaxValue;
+        foreach (var c in Palette) min = Math.Min(min, counts[c.Hex]);
+        var candidates = new List<string>();
         foreach (var c in Palette)
-            if (!taken.Contains(c.Hex))
-                free.Add(c.Hex);
-        List<string> pool = free.Count > 0
-            ? free
-            : new List<string>(Array.ConvertAll(Palette, c => c.Hex));
-        return pool[(random ?? Random.Shared).Next(pool.Count)];
+            if (counts[c.Hex] == min) candidates.Add(c.Hex);
+        Random rng = random ?? Random.Shared;
+        return candidates[rng.Next(candidates.Count)];
     }
 }

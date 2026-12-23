@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -96,6 +97,19 @@ internal sealed class PipeSession : IDisposable
     private const int CreateNoWindow = 0x08000000;
     private const int CreateUnicodeEnvironment = 0x00000400;
     private const uint CtrlCEvent = 0;
+    private const int CreateSuspended = 0x00000004;
+    private const uint StillActive = 259;
+    private const uint ProcessTerminate = 0x0001;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint Th32csSnapProcess = 0x00000002;
+    // KILL_ON_JOB_CLOSE: closing the job handle kills every
+    // process in the job. BREAKAWAY_OK so programs that
+    // explicitly request breakaway (browsers, some build
+    // tools) still launch instead of failing to spawn; the
+    // descendant snapshot in KillTree catches the rest.
+    private const uint JobObjectLimitKillOnJobClose = 0x00002000;
+    private const uint JobObjectLimitBreakawayOk = 0x00000800;
+    private const int JobObjectExtendedLimitInformation = 9;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CreatePipe(
@@ -138,6 +152,89 @@ internal sealed class PipeSession : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GenerateConsoleCtrlEvent(uint dwCtrlEvent, uint dwProcessGroupId);
 
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string? lpName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(
+        IntPtr hJob, int jobObjectInfoClass, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateJobObject(IntPtr hJob, uint uExitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr hThread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessId);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ProcessEntry32
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szExeFile;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool Process32First(IntPtr hSnapshot, ref ProcessEntry32 lppe);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool Process32Next(IntPtr hSnapshot, ref ProcessEntry32 lppe);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectBasicLimitInformation
+    {
+        public long PerProcessUserTimeLimit;
+        public long PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize;
+        public UIntPtr MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass;
+        public uint SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectExtendedLimitInformationStruct
+    {
+        public JobObjectBasicLimitInformation BasicLimitInformation;
+        public IoCounters IoInfo;
+        public UIntPtr ProcessMemoryLimit;
+        public UIntPtr JobMemoryLimit;
+        public UIntPtr PeakProcessMemoryUsed;
+        public UIntPtr PeakJobMemoryUsed;
+    }
+
     // The Ctrl-C event is delivered to every process attached to the
     // child's console — including us, once we AttachConsole to send
     // it. Without a handler that swallows it, the default action
@@ -165,6 +262,7 @@ internal sealed class PipeSession : IDisposable
         "pipe (anonymous pipes, hidden console for Ctrl-C)";
 
     private IntPtr _processHandle = IntPtr.Zero;
+    private IntPtr _jobHandle = IntPtr.Zero;
     private int _processId;
     private FileStream? _inputStream;
     private FileStream? _outputStream;
@@ -237,9 +335,16 @@ internal sealed class PipeSession : IDisposable
         // pipes, so the shell reads from stdin and writes to the
         // pipe, never to that console. withConsole=false (probe only)
         // spawns with no console at all, so Break can only kill.
-        int creationFlags = _withConsole
+        // CREATE_SUSPENDED so the shell can be put in this
+        // tab's job object before it spawns anything: every
+        // program it launches is then in the job and a break
+        // escalation can kill the whole tree, not just the
+        // shell (U25: killing only pwsh orphaned the actual
+        // program, which kept running - Penny's "never closes").
+        int creationFlags = (_withConsole
             ? CreateNewConsole | CreateUnicodeEnvironment
-            : CreateNoWindow | CreateUnicodeEnvironment;
+            : CreateNoWindow | CreateUnicodeEnvironment)
+            | CreateSuspended;
         bool ok = CreateProcess(
             null,
             commandLine,
@@ -263,6 +368,16 @@ internal sealed class PipeSession : IDisposable
 
         _processHandle = pi.Process;
         _processId = pi.ProcessId;
+        _jobHandle = CreateKillOnCloseJob();
+        if (_jobHandle != IntPtr.Zero
+            && !AssignProcessToJobObject(_jobHandle, _processHandle))
+        {
+            // Job assignment is best-effort: the descendant
+            // snapshot kill still works without it.
+            CloseHandle(_jobHandle);
+            _jobHandle = IntPtr.Zero;
+        }
+        ResumeThread(pi.Thread);
         CloseHandle(pi.Thread);
 
         _inputStream = new FileStream(new SafeFileHandle(inputWrite, ownsHandle: true), FileAccess.Write);
@@ -312,6 +427,167 @@ internal sealed class PipeSession : IDisposable
         return -1;
     }
 
+    private static IntPtr CreateKillOnCloseJob()
+    {
+        try
+        {
+            IntPtr job = CreateJobObject(IntPtr.Zero, null);
+            if (job == IntPtr.Zero)
+                return IntPtr.Zero;
+            var info = new JobObjectExtendedLimitInformationStruct();
+            info.BasicLimitInformation.LimitFlags =
+                JobObjectLimitKillOnJobClose | JobObjectLimitBreakawayOk;
+            int size = Marshal.SizeOf<JobObjectExtendedLimitInformationStruct>();
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(info, buffer, false);
+                if (!SetInformationJobObject(job,
+                        JobObjectExtendedLimitInformation, buffer, (uint)size))
+                {
+                    CloseHandle(job);
+                    return IntPtr.Zero;
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+            return job;
+        }
+        catch
+        {
+            return IntPtr.Zero;
+        }
+    }
+
+    // All descendant pids of rootPid, deepest first, from one
+    // process snapshot. Parent pids can be reused after a
+    // parent dies, so this runs while the shell is still
+    // alive (or just killed) and only walks its own subtree.
+    private static List<int> DescendantsDeepestFirst(int rootPid)
+    {
+        var children = new Dictionary<int, List<int>>();
+        IntPtr snap = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
+            return new List<int>();
+        try
+        {
+            var entry = new ProcessEntry32();
+            entry.dwSize = (uint)Marshal.SizeOf<ProcessEntry32>();
+            if (Process32First(snap, ref entry))
+            {
+                do
+                {
+                    int parent = (int)entry.th32ParentProcessID;
+                    int pid = (int)entry.th32ProcessID;
+                    if (!children.TryGetValue(parent, out List<int>? list))
+                    {
+                        list = new List<int>();
+                        children[parent] = list;
+                    }
+                    list.Add(pid);
+                    entry.dwSize = (uint)Marshal.SizeOf<ProcessEntry32>();
+                } while (Process32Next(snap, ref entry));
+            }
+        }
+        catch
+        {
+        }
+        finally
+        {
+            CloseHandle(snap);
+        }
+        var ordered = new List<int>();
+        var seen = new HashSet<int> { rootPid };
+        void Walk(int pid)
+        {
+            if (!children.TryGetValue(pid, out List<int>? kids))
+                return;
+            foreach (int kid in kids)
+            {
+                if (!seen.Add(kid))
+                    continue;
+                Walk(kid);
+                ordered.Add(kid);
+            }
+        }
+        Walk(rootPid);
+        return ordered;
+    }
+
+    private static bool ProcessAlive(int pid)
+    {
+        IntPtr h = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (h == IntPtr.Zero)
+            return false;
+        try
+        {
+            return GetExitCodeProcess(h, out int code)
+                && (uint)code == StillActive;
+        }
+        finally
+        {
+            CloseHandle(h);
+        }
+    }
+
+    /// <summary>
+    /// Kill the shell AND every program it launched, then
+    /// verify they are actually dead. U25 root cause of
+    /// "break never closes anything": escalation terminated
+    /// only pwsh, orphaning the real program, which kept
+    /// running (and kept the output pipe open). Job object
+    /// first, descendant snapshot as belt and braces, wait
+    /// and verify before returning.
+    /// </summary>
+    public bool KillTree()
+    {
+        if (_processId <= 0 && _processHandle == IntPtr.Zero)
+            return true;
+        int rootPid = _processId;
+        List<int> descendants = rootPid > 0
+            ? DescendantsDeepestFirst(rootPid)
+            : new List<int>();
+        try
+        {
+            if (_jobHandle != IntPtr.Zero)
+                TerminateJobObject(_jobHandle, 1);
+        }
+        catch { }
+        foreach (int pid in descendants)
+        {
+            IntPtr h = OpenProcess(ProcessTerminate, false, pid);
+            if (h == IntPtr.Zero)
+                continue;
+            try { TerminateProcess(h, 1); } catch { }
+            CloseHandle(h);
+        }
+        if (_processHandle != IntPtr.Zero)
+        {
+            try { TerminateProcess(_processHandle, 1); } catch { }
+            // Verify the shell itself is dead before the caller
+            // respawns into the same tab.
+            WaitForSingleObject(_processHandle, 1500);
+        }
+        // Verify descendants are gone (short grace: terminate
+        // is asynchronous at the OS level).
+        DateTime deadline = DateTime.UtcNow.AddSeconds(1.5);
+        while (DateTime.UtcNow < deadline)
+        {
+            bool anyAlive = false;
+            foreach (int pid in descendants)
+                if (ProcessAlive(pid)) { anyAlive = true; break; }
+            if (!anyAlive)
+                return true;
+            Thread.Sleep(50);
+        }
+        foreach (int pid in descendants)
+            if (ProcessAlive(pid))
+                return false;
+        return true;
+    }
+
     /// <summary>
     /// Interrupt the running command in THIS tab only. A throwaway
     /// helper copy of the current exe attaches to the child's
@@ -332,13 +608,7 @@ internal sealed class PipeSession : IDisposable
         if (SendCtrlCViaHelper(_processId))
             return PipeBreakResult.CtrlCEventSent;
 
-        try
-        {
-            TerminateProcess(_processHandle, 1);
-        }
-        catch
-        {
-        }
+        KillTree();
         TeardownProcess();
         return PipeBreakResult.Killed;
     }
@@ -360,7 +630,7 @@ internal sealed class PipeSession : IDisposable
             using Process? helper = Process.Start(start);
             if (helper == null)
                 return false;
-            if (!helper.WaitForExit(5000))
+            if (!helper.WaitForExit(2000))
             {
                 try { helper.Kill(); } catch { }
                 return false;
@@ -433,7 +703,7 @@ internal sealed class PipeSession : IDisposable
             bool sent = GenerateConsoleCtrlEvent(CtrlCEvent, 0);
             // Delivery is asynchronous; stay attached briefly so
             // the event lands before this helper exits.
-            Thread.Sleep(300);
+            Thread.Sleep(150);
             return sent;
         }
         catch
@@ -459,17 +729,7 @@ internal sealed class PipeSession : IDisposable
         // reader thread wakes on the disposed stream and must see the
         // new generation, or it would conclude the process exited.
         Generation++;
-        if (_processHandle != IntPtr.Zero)
-        {
-            try
-            {
-                if (GetExitCodeProcess(_processHandle, out int code) && code == 259)
-                    TerminateProcess(_processHandle, 1);
-            }
-            catch
-            {
-            }
-        }
+        KillTree();
         TeardownProcess();
         Start(_commandLine, _cols, _rows, _withConsole, _workingDirectory);
     }
@@ -486,6 +746,12 @@ internal sealed class PipeSession : IDisposable
             CloseHandle(_processHandle);
             _processHandle = IntPtr.Zero;
         }
+        if (_jobHandle != IntPtr.Zero)
+        {
+            // KILL_ON_JOB_CLOSE backstop for any straggler.
+            CloseHandle(_jobHandle);
+            _jobHandle = IntPtr.Zero;
+        }
         _processId = 0;
     }
 
@@ -494,19 +760,10 @@ internal sealed class PipeSession : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        // Closing stdin does not reliably end pwsh, so kill the child
-        // outright: a closed tab must not leave a shell behind.
-        if (_processHandle != IntPtr.Zero)
-        {
-            try
-            {
-                if (GetExitCodeProcess(_processHandle, out int code) && code == 259)
-                    TerminateProcess(_processHandle, 1);
-            }
-            catch
-            {
-            }
-        }
+        // Closing stdin does not reliably end pwsh, so kill the
+        // whole tree outright: a closed tab must not leave a
+        // shell or its programs behind.
+        KillTree();
         TeardownProcess();
     }
 }
