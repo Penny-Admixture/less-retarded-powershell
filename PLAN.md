@@ -1398,3 +1398,23 @@ test projects including MainForm.cs were missing the
 BinaryUpdate.cs compile include and did not build.
 VM build app + U31/U29/U27/U28/U24/BinaryUpdate tests
 0 warnings 0 errors. Live PC run pending Penny U update.
+
+## U32 obvious active tab (2026-12-26, Penny ~05:23 EST)
+Many unrenamed tabs all named PowerShell; U23 cue (full
+color vs 78 percent blend, 1px white outline) too subtle
+to match strip to terminal. Active tab now glows by
+luminance and shape, never hue alone (protan-safe): fill
+brightened toward white (62 percent tab color) while
+inactive tabs dim hard toward wash (38 percent), 3px
+white border plus dark plum inner line (reads on bright
+yellow too), translucent white glow insets, bold title,
+solid white 5px marker bar on bottom edge. Whole strip
+invalidated on selection change so previous tab loses
+glow. BalanceTabs measures titles in bold so active tab
+never ellipsizes for being selected; U31 balanced rows
+and Enter scroll snap untouched. Version 0.32.0.
+Tests: test/U32Test (per-palette active/inactive luminance
+gap >= 60, measured 123-138; text contrast both fills;
+border/marker/bold shape cues; U31 layout + SnapToBottom
+regression). VM build app + U32/U31/U29/BinaryUpdate
+0 warnings 0 errors. Live PC run pending Penny U update.

@@ -843,9 +843,13 @@ public sealed class MainForm : Form
         try
         {
             var widths = new int[_tabs.TabPages.Count];
+            // U32: measure in bold, the active tab title weight,
+            // so the glowing tab never ellipsizes its own name
+            // just for being selected. U31 balanced rows kept.
+            using var measureFont = new Font(_tabs.Font, FontStyle.Bold);
             for (int i = 0; i < widths.Length; i++)
                 widths[i] = TextRenderer.MeasureText(
-                    _tabs.TabPages[i].Text, _tabs.Font).Width + 28;
+                    _tabs.TabPages[i].Text, measureFont).Width + 28;
             var layout = BalancedTabLayout(widths, stripWidth);
             if (layout.FixedWidth == 0)
             {
@@ -1200,6 +1204,10 @@ public sealed class MainForm : Form
         // Activation owns the keyboard. Without this, focus can
         // remain with the tab strip or prior control after a click,
         // making Up look like it belongs to the wrong tab.
+        // U32: repaint the whole strip so the previously active
+        // tab loses its glow and the new one gains it; native
+        // owner-draw invalidation alone can leave the old tab lit.
+        _tabs.Invalidate();
         SyncTerminalVisibility();
         ShowNoteForSelected();
         TabPage? page = _tabs.SelectedTab;
@@ -1214,6 +1222,33 @@ public sealed class MainForm : Form
             (int)(a.G * amountOfA + b.G * (1 - amountOfA)),
             (int)(a.B * amountOfA + b.B * (1 - amountOfA)));
 
+    // U32 obvious active tab (Penny Dec 26 2026 ~05:23 EST):
+    // with a bunch of unrenamed tabs all named PowerShell, the
+    // U23 cue (full color vs 78 percent blend, 1px white
+    // outline) was too subtle to match the strip to the
+    // terminal below. The active tab now GLOWS by luminance
+    // and shape, never hue alone (protan-safe): fill
+    // brightened toward white while inactive tabs dim hard
+    // toward the wash, a thick white border with a dark inner
+    // line so it reads on bright fills too, translucent white
+    // glow insets, bold title, and a solid white marker bar
+    // along the bottom edge. Any one cue survives identical
+    // titles and identical colors; together they are
+    // unmissable. Pure helpers, harness-tested (U32Test).
+    internal static Color TabFillFor(Color tab, bool selected) =>
+        selected
+            ? Blend(tab, Color.White, 0.62)
+            : Blend(tab, TerminalControl.WashColor, 0.38);
+
+    internal static int TabBorderWidthFor(bool selected) =>
+        selected ? 3 : 1;
+
+    internal static int TabMarkerHeightFor(bool selected) =>
+        selected ? 5 : 0;
+
+    internal static FontStyle TabFontStyleFor(bool selected) =>
+        selected ? FontStyle.Bold : FontStyle.Regular;
+
     private void Tabs_DrawItem(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= _tabs.TabPages.Count)
@@ -1221,19 +1256,67 @@ public sealed class MainForm : Form
         TabPage page = _tabs.TabPages[e.Index];
         Rectangle rect = e.Bounds;
         bool selected = _tabs.SelectedIndex == e.Index;
-        // U23 tab color coding: selected tab wears its full
-        // color, unselected tabs a muted blend toward the wash.
-        // Text flips black/white by fill luminance so every
-        // color stays readable.
+        // U23 tab color coding kept, U32 separation widened:
+        // selected brightened, unselected dimmed. Text flips
+        // black/white by fill luminance so every color stays
+        // readable.
         Color tab = TabColors.Parse(TabColorHex(page));
-        Color fill = selected ? tab
-            : Blend(tab, TerminalControl.WashColor, 0.78);
+        Color fill = TabFillFor(tab, selected);
         using (Brush b = new SolidBrush(fill))
             e.Graphics.FillRectangle(b, rect);
+        if (selected)
+        {
+            // Glow: translucent white insets just inside the
+            // border, strongest at the edge, fading inward.
+            for (int i = 0; i < 3; i++)
+            {
+                int inset = 3 + i;
+                using Pen glow = new Pen(
+                    Color.FromArgb(110 - i * 35, 255, 255, 255), 1);
+                e.Graphics.DrawRectangle(glow,
+                    rect.X + inset, rect.Y + inset,
+                    rect.Width - 1 - inset * 2,
+                    rect.Height - 1 - inset * 2);
+            }
+        }
+        int borderWidth = TabBorderWidthFor(selected);
         using (Pen outline = new Pen(selected
-            ? Color.White : Color.FromArgb(150, 150, 150)))
-            e.Graphics.DrawRectangle(outline, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
-        TextRenderer.DrawText(e.Graphics, page.Text, e.Font, rect,
+            ? Color.White : Color.FromArgb(110, 110, 110), borderWidth))
+        {
+            // Pen centers on the path; inset by half the width
+            // so the thick active border stays inside the tab
+            // rect and never paints over a neighbor.
+            int half = borderWidth / 2;
+            e.Graphics.DrawRectangle(outline,
+                rect.X + half, rect.Y + half,
+                rect.Width - 1 - half * 2,
+                rect.Height - 1 - half * 2);
+        }
+        if (selected)
+        {
+            // Dark inner line: white border alone vanishes on
+            // the brightest fills (yellow); the plum-dark line
+            // inside it keeps the frame visible on any color.
+            using Pen inner = new Pen(Color.FromArgb(26, 16, 36), 1);
+            e.Graphics.DrawRectangle(inner,
+                rect.X + 3, rect.Y + 3,
+                rect.Width - 7, rect.Height - 7);
+            // Marker bar along the bottom edge: shape cue that
+            // works even at a glance across a full strip.
+            int marker = TabMarkerHeightFor(selected);
+            using Brush bar = new SolidBrush(Color.White);
+            e.Graphics.FillRectangle(bar,
+                rect.X + 3, rect.Bottom - marker - 1,
+                rect.Width - 6, marker);
+        }
+        // Title sits above the marker bar on the active tab.
+        Rectangle textRect = selected
+            ? new Rectangle(rect.X, rect.Y,
+                rect.Width, rect.Height - TabMarkerHeightFor(true))
+            : rect;
+        using Font font = new Font(e.Font ?? _tabs.Font,
+            TabFontStyleFor(selected));
+        TextRenderer.DrawText(e.Graphics, page.Text, font, textRect,
             TabColors.TextOn(fill),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
             | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
