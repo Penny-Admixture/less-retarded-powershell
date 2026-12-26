@@ -201,6 +201,7 @@ public sealed class MainForm : Form
     private readonly Button _folderButton = new Button();
     private readonly ToolTip _updateToolTip = new ToolTip();
     private TabPage? _tabMenuTarget;
+    private bool _balancingTabs;
     private readonly SessionStore _sessionStore;
     private bool _restoringSession;
 
@@ -800,6 +801,68 @@ public sealed class MainForm : Form
     // Pure, harness-tested (U29Test).
     internal static int TabStripWidthFor(int hostWidth, int clusterWidth) =>
         Math.Max(120, hostWidth - clusterWidth - 4);
+
+    // U31 balanced tab rows (Penny screenshot Dec 26 2026:
+    // first row ends short, second row long). Native
+    // Multiline wrap is greedy: fill row one, remainder
+    // spills, and the selected row renders at the bottom
+    // so the stubby remainder sits on top. Fix: when tabs
+    // overflow one row, switch to a fixed tab width sized
+    // so ceil(count/rows) tabs fit per row and every row
+    // carries about the same count. One row keeps natural
+    // per-title widths. Pure, harness-tested (U31Test).
+    // Returns (rows, perRow, fixedWidth); fixedWidth 0
+    // means natural widths, single row.
+    internal static (int Rows, int PerRow, int FixedWidth)
+        BalancedTabLayout(int[] naturalWidths, int stripWidth)
+    {
+        int count = naturalWidths.Length;
+        if (count == 0 || stripWidth <= 0)
+            return (1, Math.Max(1, count), 0);
+        long total = 0;
+        foreach (int w in naturalWidths)
+            total += Math.Max(1, w);
+        if (total <= stripWidth)
+            return (1, count, 0);
+        int rows = (int)((total + stripWidth - 1) / stripWidth);
+        if (rows < 2)
+            rows = 2;
+        int perRow = (count + rows - 1) / rows;
+        // 4px slack for native strip borders so perRow tabs
+        // really fit on one row instead of wrapping early
+        // into an extra stubby row.
+        int fixedWidth = Math.Max(40, (stripWidth - 4) / perRow);
+        return (rows, perRow, fixedWidth);
+    }
+
+    private void BalanceTabs(int stripWidth)
+    {
+        if (_balancingTabs || _tabs.TabPages.Count == 0)
+            return;
+        _balancingTabs = true;
+        try
+        {
+            var widths = new int[_tabs.TabPages.Count];
+            for (int i = 0; i < widths.Length; i++)
+                widths[i] = TextRenderer.MeasureText(
+                    _tabs.TabPages[i].Text, _tabs.Font).Width + 28;
+            var layout = BalancedTabLayout(widths, stripWidth);
+            if (layout.FixedWidth == 0)
+            {
+                if (_tabs.SizeMode != TabSizeMode.Normal)
+                    _tabs.SizeMode = TabSizeMode.Normal;
+                return;
+            }
+            int height = ClusterButtonHeight();
+            var size = new Size(layout.FixedWidth, height);
+            if (_tabs.SizeMode != TabSizeMode.Fixed)
+                _tabs.SizeMode = TabSizeMode.Fixed;
+            if (_tabs.ItemSize != size)
+                _tabs.ItemSize = size;
+        }
+        catch { }
+        finally { _balancingTabs = false; }
+    }
 
     private void PlaceCluster(int hostRight, int stripHeight)
     {
@@ -1607,6 +1670,7 @@ public sealed class MainForm : Form
         int clusterWidth = ClusterWidthFor(ClusterButtonWidth());
         int stripWidth = TabStripWidthFor(hostWidth, clusterWidth);
         _tabs.Bounds = new Rectangle(0, 0, stripWidth, h);
+        BalanceTabs(stripWidth);
         int stripHeight = TopBarHeight();
         _tabs.Height = stripHeight;
         PlaceCluster(hostWidth, stripHeight);

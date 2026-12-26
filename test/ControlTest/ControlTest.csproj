@@ -17,6 +17,7 @@
     <Compile Include="..\..\src\LessRetardedPowershell\MainForm.cs" Link="MainForm.cs" />
     <Compile Include="..\..\src\LessRetardedPowershell\AppState.cs" Link="AppState.cs" />
     <Compile Include="..\..\src\LessRetardedPowershell\SelfUpdate.cs" Link="SelfUpdate.cs" />
+    <Compile Include="..\..\src\LessRetardedPowershell\BinaryUpdate.cs" Link="BinaryUpdate.cs" />
     <Compile Include="..\..\src\LessRetardedPowershell\TaskbarIdentity.cs" Link="TaskbarIdentity.cs" />
   </ItemGroup>
 

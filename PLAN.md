@@ -1365,3 +1365,36 @@ workflow builds self-contained single-file win-x64, packages
 install.bat + README-ELLIOTT.txt, publishes release + checksum.
 Tests: test/BinaryUpdateTest, 29/29 on VM. Repo private:
 anonymous download blocked until public or token supplied.
+
+## U31 balanced tab rows + scroll snap (2026-12-26, Penny)
+
+Screenshot Dec 26 ~02:26 EST: tab rows uneven, first row
+ends short, second row long. Root cause native WinForms
+TabControl.Multiline greedy wrap, selected row renders at
+bottom so stubby remainder sits on top. Fix in MainForm:
+BalancedTabLayout pure function computes rows from natural
+title widths vs strip width (strip still subtracts cluster
++ live notes pane per U29); overflow switches SizeMode to
+Fixed with ItemSize width (strip-4)/ceil(count/rows) so
+rows carry about equal counts; single row keeps natural
+widths SizeMode.Normal. BalanceTabs guard flag against
+layout feedback, called from LayoutMain on resize, splitter,
+new/close tab. Pull/Run, U button, plum visual, colors,
+titles unchanged. Version 0.31.0.
+Same unit, Penny ~02:29 EST: scrolled way up, hit Enter,
+new lines at bottom but view stayed in history. Terminal
+SnapToBottom re-arms follow and sets offset to max; called
+on Enter submission (SubmitInputLine, covers paste-submit
+and Pull/Run) and on fresh prompt detection. Streaming
+output does not snap, so reading history while output
+streams is not yanked down line by line.
+Tests: test/U31Test (pure layout: single row natural,
+empty, 25 tabs 13/12, uneven widths, 60 tabs, resize
+wide/narrow; live: fixed mode on overflow, row counts
+differ by at most 1, wider window fewer rows; scroll:
+history exceeds viewport, streaming no yank, Enter snap,
+fresh prompt snap). Also fixed pre-existing U30 breakage:
+test projects including MainForm.cs were missing the
+BinaryUpdate.cs compile include and did not build.
+VM build app + U31/U29/U27/U28/U24/BinaryUpdate tests
+0 warnings 0 errors. Live PC run pending Penny U update.

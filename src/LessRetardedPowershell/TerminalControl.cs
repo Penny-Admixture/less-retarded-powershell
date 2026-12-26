@@ -956,6 +956,9 @@ public sealed class TerminalControl : Control
             RefreshCompletionCache();
             ResetCompletion();
             AdvanceRainbowPrompt();
+            // U31: a fresh prompt appearing snaps the view
+            // to the bottom (see SnapToBottom).
+            SnapToBottom();
         }
         if (_inputLine.Length > 0)
             EchoBufferedInput();
@@ -1323,7 +1326,9 @@ public sealed class TerminalControl : Control
         // starts below the submitted line.
         LineFeed();
         _cursorCol = 0;
-        AfterOutputChanged();
+        // U31: Enter snaps to the bottom even if she was
+        // scrolled way up reading history.
+        SnapToBottom();
     }
 
     /// <summary>
@@ -1639,6 +1644,21 @@ public sealed class TerminalControl : Control
     {
         if (_followBottom)
             _scrollOffset = MaxOffset();
+        UpdateScrollbar();
+        Invalidate();
+    }
+
+    // U31 scroll snap (Penny Dec 26 2026): scrolled way up,
+    // hit Enter, new lines land at the bottom but the view
+    // stayed up in history. Enter submission and a fresh
+    // prompt snap to the bottom and re-arm follow. Plain
+    // output streaming does NOT call this, so scrolling up
+    // to read while output streams is never yanked down
+    // line by line - only Enter / new prompt triggers it.
+    internal void SnapToBottom()
+    {
+        _followBottom = true;
+        _scrollOffset = MaxOffset();
         UpdateScrollbar();
         Invalidate();
     }
