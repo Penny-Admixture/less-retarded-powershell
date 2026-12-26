@@ -10,7 +10,7 @@
     "status": "test tool built, pushed (913700f -> ba177ddf), shipped + verified on PC, two headless runs done.",
     "verdict": "DISPROVEN Dec 12 ~09:02 EST. Bundled conpty.dll 1.25.x loads and CreatePseudoConsole succeeds, but pwsh still returns zero bytes and crashes 0xC0000005. Console host is NOT the variable either \u2014 inbox conhost AND bundled 1.25.x both fail. Break is deeper than the host. Remaining split: an OLDER conpty.dll (WezTerm ships mid-2023 OpenConsole) vs O1/O2/O4/O5/O6/pipe-fallback. No fault dialog was reported during either run \u2014 SetErrorMode suppression worked."
   },
-  "current_unit": "U32 obvious active tab glow, version 0.32.0, Dec 26 2026; VM build 0/0 app+U32/U31/U29/BinaryUpdate tests; PC live run pending Penny U update",
+  "current_unit": "U33 stable tab strip no rearrange on click, thick yellow active border, version 0.33.0, Dec 26 2026; PC live pending Penny U update",
   "deferred": [
     "Custom-drawn title bar (fix round keeps the standard title bar, darkened via DwmSetWindowAttribute)"
   ],
@@ -473,5 +473,13 @@
     "preserved": "U31 balanced fixed-size rows (bold title measure), Enter scroll snap",
     "tests": "test/U32Test built 0/0 VM, active/inactive luminance gaps 123-138 all palette colors, PC run pending",
     "base": "origin/main 58a8c9f U31"
+  },
+  "u33": {
+    "version": "0.33.0",
+    "root_cause": "native multiline TabControl rotates selected row to bottom",
+    "fix": "hidden TabControl model + custom stable strip StableTabRects, selection never moves tabs",
+    "active": "4px yellow square border + U32 glow/bold/marker",
+    "tests": "test/U33Test order invariant",
+    "base": "U32 0.32.0"
   }
 }

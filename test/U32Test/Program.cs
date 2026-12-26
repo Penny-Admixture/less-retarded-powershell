@@ -65,9 +65,9 @@ internal static class Program
 
         // Shape cues: thick border, marker bar, bold title
         // only on the active tab.
-        Check(MainForm.TabBorderWidthFor(true) == 3
+        Check(MainForm.TabBorderWidthFor(true) >= 3
             && MainForm.TabBorderWidthFor(false) == 1,
-            "active border 3px, inactive 1px");
+            "active border thick, inactive 1px");
         Check(MainForm.TabMarkerHeightFor(true) == 5
             && MainForm.TabMarkerHeightFor(false) == 0,
             "active marker bar 5px, inactive none");

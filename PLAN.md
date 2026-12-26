@@ -1418,3 +1418,20 @@ gap >= 60, measured 123-138; text contrast both fills;
 border/marker/bold shape cues; U31 layout + SnapToBottom
 regression). VM build app + U32/U31/U29/BinaryUpdate
 0 warnings 0 errors. Live PC run pending Penny U update.
+
+## U33 stable tab strip, no rearrange on click (2026-12-26, Penny ~05:27 EST)
+Live regression: clicking a tab rearranged tabs, same
+position cycled PowerShell -> Less Retarded File Manager
+-> Penny Marie Notes; active indicator unclear. Root
+cause: native multiline TabControl rotates selected row
+to bottom on every click. Fix: _tabs hidden model only,
+custom _tabStrip panel paints StableTabRects (order/
+widths/strip width only, selection not an input), hit
+testing and right-click menu on same rects. Active tab
+thick 4px yellow square border distinct from gray cell
+borders, plus U32 glow/bold/marker. Rename/exited title
+relayout strip. U31 balanced rows, Enter snap preserved.
+Version 0.33.0.
+Tests: test/U33Test (click-every-tab order invariant,
+row-major, uneven wrap, single row, yellow border,
+U31/SnapToBottom regression).

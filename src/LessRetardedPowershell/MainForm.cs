@@ -165,6 +165,17 @@ public sealed class MainForm : Form
     private static extern int DwmSetWindowAttribute(IntPtr hWnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     private readonly TabControl _tabs = new TabControl();
+    // U33: custom-drawn stable tab strip. Native multiline
+    // TabControl rotates the selected ROW to the bottom on
+    // every click, so tabs visibly rearranged and the same
+    // screen position cycled titles (Penny live Dec 26
+    // ~05:27 EST). _tabs is now a hidden model only
+    // (TabPages + SelectedIndex); _tabStrip paints rects
+    // computed purely from tab order/widths, never from
+    // selection, so clicking can never move a tab.
+    private readonly Panel _tabStrip = new Panel();
+    private Rectangle[] _tabRects = Array.Empty<Rectangle>();
+    private int _tabRows = 1;
     // U29: _tabs is the STRIP ONLY. Its width is the actual
     // available tab width - window minus the live notes pane
     // minus the + Pull Run Note CD U cluster - so native
@@ -265,19 +276,22 @@ public sealed class MainForm : Form
         // row height automatically.
         _tabs.Multiline = true;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-        _tabs.DrawItem += Tabs_DrawItem;
-        _tabs.MouseDown += Tabs_MouseDown;
+        _tabs.Visible = false;
+        _tabStrip.BackColor = Color.Fuchsia;
+        _tabStrip.Paint += TabStrip_Paint;
+        _tabStrip.MouseDown += Tabs_MouseDown;
+        _tabStrip.MouseWheel += Tabs_MouseWheel;
         // U24: mouse wheel over the tab strip scrolls through
         // tabs, browser style. Wheel down moves right (next
         // tab), wheel up moves left (previous tab). Selecting
         // the tab makes the native strip scroll it into view,
         // which is how overflow tabs become reachable at all.
-        _tabs.MouseWheel += Tabs_MouseWheel;
         _terminalHost.BackColor = Color.Fuchsia;
         Controls.Add(_terminalHost);
         _clusterPanel.BackColor = TerminalControl.WashColor;
         Controls.Add(_clusterPanel);
         Controls.Add(_tabs);
+        Controls.Add(_tabStrip);
 
         // U24 pinned plus: same tiny plus-sized button as CD/U,
         // fixed at the left of the cluster in PlaceCluster
@@ -363,7 +377,7 @@ public sealed class MainForm : Form
         _updateButton.MouseWheel += Tabs_MouseWheel;
         _folderButton.MouseWheel += Tabs_MouseWheel;
         Resize += (s, e) => LayoutMain();
-        _tabs.HandleCreated += (s, e) => LayoutMain();
+        _tabStrip.HandleCreated += (s, e) => LayoutMain();
 
         BuildNotePanel();
 
@@ -600,12 +614,15 @@ public sealed class MainForm : Form
         term.ProcessExited += (s, e) =>
         {
             if (!IsDisposed)
-                page.Text = SessionStore.StripExitedSuffix(page.Text) + " (exited)";
+                page.Text = SessionStore.StripExitedSuffix(page.Text) + " (exited)"; LayoutMain();
         };
         term.ProcessRestarted += (s, e) =>
         {
             if (!IsDisposed)
+            {
                 page.Text = SessionStore.StripExitedSuffix(page.Text);
+                LayoutMain();
+            }
         };
         term.DirectoryChanged += (s, e) => SaveSession();
         // U23: a submitted command also re-saves the session, so
@@ -723,27 +740,8 @@ public sealed class MainForm : Form
     // U23: one top-bar height across the whole window. The tab
     // strip, Note/CD/U buttons, and note title all share it, so
     // the note title text can never clip vertically again.
-    private int TopBarHeight()
-    {
-        // U25: full tab-bar height = bottom of the tallest tab
-        // rect, not the "+" tab height + 4. At Penny DPI the
-        // old value (and the 32 fallback) was about half the
-        // real strip, so the Note title bar was cut off
-        // halfway down the tab bar.
-        try
-        {
-            if (_tabs.IsHandleCreated)
-            {
-                int bottom = 0;
-                for (int i = 0; i < _tabs.TabPages.Count; i++)
-                    bottom = Math.Max(bottom, _tabs.GetTabRect(i).Bottom);
-                if (bottom > 0)
-                    return Math.Max(30, bottom + 2);
-            }
-        }
-        catch { }
-        return Math.Max(32, Font.Height + 14);
-    }
+    private int TopBarHeight() =>
+        Math.Max(30, _tabRows * ClusterButtonHeight() + 2);
 
     private void ApplyNoteTitle(TabPage page)
     {
@@ -769,20 +767,8 @@ public sealed class MainForm : Form
     // that is a full PowerShell tab, so the cluster ballooned
     // to ~96px buttons eating tab room. Buttons are square
     // at tab-row height; Pull/Run/Note get +28 for their text.
-    private int ClusterButtonHeight()
-    {
-        try
-        {
-            if (_tabs.IsHandleCreated && _tabs.TabPages.Count > 0)
-            {
-                int h = _tabs.GetTabRect(0).Height;
-                if (h > 0)
-                    return h;
-            }
-        }
-        catch { }
-        return Math.Max(24, Font.Height + 10);
-    }
+    private int ClusterButtonHeight() =>
+        Math.Max(24, Font.Height + 10);
 
     private int ClusterButtonWidth() =>
         Math.Max(28, Math.Min(ClusterButtonHeight(), 56));
@@ -835,34 +821,55 @@ public sealed class MainForm : Form
         return (rows, perRow, fixedWidth);
     }
 
+    // U33 pure stable tab rects: position of tab i depends
+    // only on order, natural widths, strip width, row
+    // height. Selection is not an input, so no click can
+    // reorder or move any tab. Row-major order always.
+    // Harness-tested (U33Test order invariant).
+    internal static Rectangle[] StableTabRects(
+        int[] naturalWidths, int stripWidth, int rowHeight)
+    {
+        var layout = BalancedTabLayout(naturalWidths, stripWidth);
+        var rects = new Rectangle[naturalWidths.Length];
+        if (layout.FixedWidth == 0)
+        {
+            int x = 0;
+            for (int i = 0; i < rects.Length; i++)
+            {
+                int w = Math.Max(40, naturalWidths[i]);
+                rects[i] = new Rectangle(x, 0, w, rowHeight);
+                x += w;
+            }
+            return rects;
+        }
+        for (int i = 0; i < rects.Length; i++)
+        {
+            int row = i / layout.PerRow;
+            int col = i % layout.PerRow;
+            rects[i] = new Rectangle(
+                col * layout.FixedWidth, row * rowHeight,
+                layout.FixedWidth, rowHeight);
+        }
+        return rects;
+    }
+
     private void BalanceTabs(int stripWidth)
     {
-        if (_balancingTabs || _tabs.TabPages.Count == 0)
+        if (_balancingTabs)
             return;
         _balancingTabs = true;
         try
         {
             var widths = new int[_tabs.TabPages.Count];
-            // U32: measure in bold, the active tab title weight,
-            // so the glowing tab never ellipsizes its own name
-            // just for being selected. U31 balanced rows kept.
             using var measureFont = new Font(_tabs.Font, FontStyle.Bold);
             for (int i = 0; i < widths.Length; i++)
                 widths[i] = TextRenderer.MeasureText(
                     _tabs.TabPages[i].Text, measureFont).Width + 28;
-            var layout = BalancedTabLayout(widths, stripWidth);
-            if (layout.FixedWidth == 0)
-            {
-                if (_tabs.SizeMode != TabSizeMode.Normal)
-                    _tabs.SizeMode = TabSizeMode.Normal;
-                return;
-            }
-            int height = ClusterButtonHeight();
-            var size = new Size(layout.FixedWidth, height);
-            if (_tabs.SizeMode != TabSizeMode.Fixed)
-                _tabs.SizeMode = TabSizeMode.Fixed;
-            if (_tabs.ItemSize != size)
-                _tabs.ItemSize = size;
+            _tabRects = StableTabRects(
+                widths, stripWidth, ClusterButtonHeight());
+            _tabRows = Math.Max(1,
+                BalancedTabLayout(widths, stripWidth).Rows);
+            _tabStrip.Invalidate();
         }
         catch { }
         finally { _balancingTabs = false; }
@@ -928,7 +935,7 @@ public sealed class MainForm : Form
         // Only the strip scrolls tabs. Wheel over the terminal
         // or note never reaches here (child controls), and
         // wheel over empty page area below the strip is ignored.
-        if (sender == _tabs)
+        if (sender == _tabStrip)
         {
             // U27: the strip can be two (or more) rows tall.
             // TopBarHeight is the bottom of the lowest tab
@@ -1104,6 +1111,7 @@ public sealed class MainForm : Form
         if (title.Length == 0)
             return;
         page.Text = title;
+        LayoutMain();
         if (page == _tabs.SelectedTab)
             ApplyNoteTitle(page);
         SaveSession();
@@ -1207,7 +1215,7 @@ public sealed class MainForm : Form
         // U32: repaint the whole strip so the previously active
         // tab loses its glow and the new one gains it; native
         // owner-draw invalidation alone can leave the old tab lit.
-        _tabs.Invalidate();
+        _tabStrip.Invalidate();
         SyncTerminalVisibility();
         ShowNoteForSelected();
         TabPage? page = _tabs.SelectedTab;
@@ -1241,7 +1249,13 @@ public sealed class MainForm : Form
             : Blend(tab, TerminalControl.WashColor, 0.38);
 
     internal static int TabBorderWidthFor(bool selected) =>
-        selected ? 3 : 1;
+        selected ? 4 : 1;
+
+    // U33 Penny: big obvious colored square border around
+    // active tab, thick yellow, distinct from white/gray
+    // cell borders of inactive tabs.
+    internal static Color TabBorderColorFor(bool selected) =>
+        selected ? Color.Yellow : Color.FromArgb(110, 110, 110);
 
     internal static int TabMarkerHeightFor(bool selected) =>
         selected ? 5 : 0;
@@ -1249,13 +1263,17 @@ public sealed class MainForm : Form
     internal static FontStyle TabFontStyleFor(bool selected) =>
         selected ? FontStyle.Bold : FontStyle.Regular;
 
-    private void Tabs_DrawItem(object? sender, DrawItemEventArgs e)
+    private void TabStrip_Paint(object? sender, PaintEventArgs e)
     {
-        if (e.Index < 0 || e.Index >= _tabs.TabPages.Count)
-            return;
-        TabPage page = _tabs.TabPages[e.Index];
-        Rectangle rect = e.Bounds;
-        bool selected = _tabs.SelectedIndex == e.Index;
+        for (int i = 0; i < _tabRects.Length
+                && i < _tabs.TabPages.Count; i++)
+            DrawTab(e.Graphics, i, _tabRects[i]);
+    }
+
+    private void DrawTab(Graphics g, int index, Rectangle rect)
+    {
+        TabPage page = _tabs.TabPages[index];
+        bool selected = _tabs.SelectedIndex == index;
         // U23 tab color coding kept, U32 separation widened:
         // selected brightened, unselected dimmed. Text flips
         // black/white by fill luminance so every color stays
@@ -1263,7 +1281,7 @@ public sealed class MainForm : Form
         Color tab = TabColors.Parse(TabColorHex(page));
         Color fill = TabFillFor(tab, selected);
         using (Brush b = new SolidBrush(fill))
-            e.Graphics.FillRectangle(b, rect);
+            g.FillRectangle(b, rect);
         if (selected)
         {
             // Glow: translucent white insets just inside the
@@ -1273,21 +1291,21 @@ public sealed class MainForm : Form
                 int inset = 3 + i;
                 using Pen glow = new Pen(
                     Color.FromArgb(110 - i * 35, 255, 255, 255), 1);
-                e.Graphics.DrawRectangle(glow,
+                g.DrawRectangle(glow,
                     rect.X + inset, rect.Y + inset,
                     rect.Width - 1 - inset * 2,
                     rect.Height - 1 - inset * 2);
             }
         }
         int borderWidth = TabBorderWidthFor(selected);
-        using (Pen outline = new Pen(selected
-            ? Color.White : Color.FromArgb(110, 110, 110), borderWidth))
+        using (Pen outline = new Pen(
+            TabBorderColorFor(selected), borderWidth))
         {
             // Pen centers on the path; inset by half the width
             // so the thick active border stays inside the tab
             // rect and never paints over a neighbor.
             int half = borderWidth / 2;
-            e.Graphics.DrawRectangle(outline,
+            g.DrawRectangle(outline,
                 rect.X + half, rect.Y + half,
                 rect.Width - 1 - half * 2,
                 rect.Height - 1 - half * 2);
@@ -1298,14 +1316,14 @@ public sealed class MainForm : Form
             // the brightest fills (yellow); the plum-dark line
             // inside it keeps the frame visible on any color.
             using Pen inner = new Pen(Color.FromArgb(26, 16, 36), 1);
-            e.Graphics.DrawRectangle(inner,
-                rect.X + 3, rect.Y + 3,
-                rect.Width - 7, rect.Height - 7);
+            g.DrawRectangle(inner,
+                rect.X + 5, rect.Y + 5,
+                rect.Width - 11, rect.Height - 11);
             // Marker bar along the bottom edge: shape cue that
             // works even at a glance across a full strip.
             int marker = TabMarkerHeightFor(selected);
             using Brush bar = new SolidBrush(Color.White);
-            e.Graphics.FillRectangle(bar,
+            g.FillRectangle(bar,
                 rect.X + 3, rect.Bottom - marker - 1,
                 rect.Width - 6, marker);
         }
@@ -1314,9 +1332,9 @@ public sealed class MainForm : Form
             ? new Rectangle(rect.X, rect.Y,
                 rect.Width, rect.Height - TabMarkerHeightFor(true))
             : rect;
-        using Font font = new Font(e.Font ?? _tabs.Font,
+        using Font font = new Font(_tabs.Font,
             TabFontStyleFor(selected));
-        TextRenderer.DrawText(e.Graphics, page.Text, font, textRect,
+        TextRenderer.DrawText(g, page.Text, font, textRect,
             TabColors.TextOn(fill),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
             | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
@@ -1331,7 +1349,7 @@ public sealed class MainForm : Form
             // box and Up looked like lost history. A tab click
             // always hands the keyboard to that terminal.
             for (int i = 0; i < _tabs.TabPages.Count; i++)
-                if (_tabs.GetTabRect(i).Contains(e.Location))
+                if (i < _tabRects.Length && _tabRects[i].Contains(e.Location))
                 {
                     _tabs.SelectedIndex = i;
                     FocusSelectedTerminal();
@@ -1344,7 +1362,7 @@ public sealed class MainForm : Form
         for (int i = 0; i < _tabs.TabPages.Count; i++)
         {
             TabPage page = _tabs.TabPages[i];
-            if (!_tabs.GetTabRect(i).Contains(e.Location))
+            if (i >= _tabRects.Length || !_tabRects[i].Contains(e.Location))
                 continue;
             _tabMenuTarget = page;
             ShowTabMenu(e.Location);
@@ -1355,7 +1373,7 @@ public sealed class MainForm : Form
     private void ShowTabMenu(Point location)
     {
         ContextMenuStrip menu = BuildTabMenu();
-        menu.Show(_tabs, location);
+        menu.Show(_tabStrip, location);
     }
 
     private ContextMenuStrip BuildTabMenu()
@@ -1500,7 +1518,7 @@ public sealed class MainForm : Form
                 || index >= TabColors.Palette.Length)
                 return;
             _tabMenuTarget.Tag = TabColors.Palette[index].Hex;
-            _tabs.Invalidate();
+            _tabStrip.Invalidate();
             if (_tabMenuTarget == _tabs.SelectedTab)
                 ApplyNoteTitle(_tabMenuTarget);
             SaveSession();
@@ -1752,10 +1770,11 @@ public sealed class MainForm : Form
         // second/third/fourth rows as needed, no cap.
         int clusterWidth = ClusterWidthFor(ClusterButtonWidth());
         int stripWidth = TabStripWidthFor(hostWidth, clusterWidth);
-        _tabs.Bounds = new Rectangle(0, 0, stripWidth, h);
         BalanceTabs(stripWidth);
         int stripHeight = TopBarHeight();
-        _tabs.Height = stripHeight;
+        _tabStrip.Bounds = new Rectangle(
+            0, 0, stripWidth, stripHeight);
+        _tabStrip.BringToFront();
         PlaceCluster(hostWidth, stripHeight);
         // Terminal keeps the full host width, cluster column
         // included, below however many tab rows there are.
