@@ -1435,3 +1435,20 @@ Version 0.33.0.
 Tests: test/U33Test (click-every-tab order invariant,
 row-major, uneven wrap, single row, yellow border,
 U31/SnapToBottom regression).
+
+## U34 tab click fix (2026-12-27, Penny ~21:55 EST)
+Live regression after U33 update: tabs broken, cannot
+select a tab at all. Root cause: U33 custom _tabStrip
+Panel BackColor was Fuchsia, the form TransparencyKey,
+so the strip surface was click-through in the layered
+window; native TabControl had handled its own hit
+testing, painted Panel does not. Fix: strip opaque
+WashColor, hand cursor, pure TabHitIndex, rects
+recomputed from current strip width before every hit
+test (stale-proof), selection syncs terminal/note/focus
+explicitly, hidden _tabs model parked offscreen, strip
+frontmost after cluster placement. U33 stable rects,
+yellow border, U31 rows preserved. Version 0.34.0.
+Tests: test/U34Test (every rect center/corner selects
+own tab, outside selects nothing, single row, U33
+invariants, source invariant strip never Fuchsia).

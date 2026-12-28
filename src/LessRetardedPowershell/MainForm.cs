@@ -277,7 +277,16 @@ public sealed class MainForm : Form
         _tabs.Multiline = true;
         _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
         _tabs.Visible = false;
-        _tabStrip.BackColor = Color.Fuchsia;
+        // U34: strip MUST be opaque. U33 set BackColor to
+        // Fuchsia, which is the form TransparencyKey, so the
+        // whole custom strip surface was click-through in
+        // the layered window and tab clicks never landed
+        // (Penny live Dec 27 ~21:55 EST: cannot select a
+        // tab at all). Native TabControl handled its own
+        // hit testing; a painted Panel does not. WashColor
+        // is the opaque house wash, same as cluster/note.
+        _tabStrip.BackColor = TerminalControl.WashColor;
+        _tabStrip.Cursor = Cursors.Hand;
         _tabStrip.Paint += TabStrip_Paint;
         _tabStrip.MouseDown += Tabs_MouseDown;
         _tabStrip.MouseWheel += Tabs_MouseWheel;
@@ -1340,34 +1349,52 @@ public sealed class MainForm : Form
             | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
+    // U34 pure hit test, harness-tested: every painted
+    // rect center and edge selects its own tab, points
+    // outside all rects select nothing.
+    internal static int TabHitIndex(
+        Rectangle[] rects, Point location)
+    {
+        for (int i = 0; i < rects.Length; i++)
+            if (rects[i].Contains(location))
+                return i;
+        return -1;
+    }
+
+    private int TabIndexAt(Point location)
+    {
+        // Self-healing: recompute rects from the strip's
+        // current width before hit testing, so a stale
+        // rect array can never make painted tabs
+        // unclickable or click the wrong tab.
+        if (_tabStrip.Width > 0)
+            BalanceTabs(_tabStrip.Width);
+        int index = TabHitIndex(_tabRects, location);
+        return index < _tabs.TabPages.Count ? index : -1;
+    }
+
     private void Tabs_MouseDown(object? sender, MouseEventArgs e)
     {
+        int index = TabIndexAt(e.Location);
+        if (index < 0)
+            return;
         if (e.Button == MouseButtons.Left)
         {
             // U23: clicking the already-selected tab fires no
             // SelectedIndexChanged, so focus stayed in the note
             // box and Up looked like lost history. A tab click
             // always hands the keyboard to that terminal.
-            for (int i = 0; i < _tabs.TabPages.Count; i++)
-                if (i < _tabRects.Length && _tabRects[i].Contains(e.Location))
-                {
-                    _tabs.SelectedIndex = i;
-                    FocusSelectedTerminal();
-                    return;
-                }
+            _tabs.SelectedIndex = index;
+            _tabStrip.Invalidate();
+            SyncTerminalVisibility();
+            ShowNoteForSelected();
+            FocusSelectedTerminal();
             return;
         }
         if (e.Button != MouseButtons.Right)
             return;
-        for (int i = 0; i < _tabs.TabPages.Count; i++)
-        {
-            TabPage page = _tabs.TabPages[i];
-            if (i >= _tabRects.Length || !_tabRects[i].Contains(e.Location))
-                continue;
-            _tabMenuTarget = page;
-            ShowTabMenu(e.Location);
-            return;
-        }
+        _tabMenuTarget = _tabs.TabPages[index];
+        ShowTabMenu(e.Location);
     }
 
     private void ShowTabMenu(Point location)
@@ -1772,10 +1799,14 @@ public sealed class MainForm : Form
         int stripWidth = TabStripWidthFor(hostWidth, clusterWidth);
         BalanceTabs(stripWidth);
         int stripHeight = TopBarHeight();
+        // Hidden model can never overlay the strip.
+        _tabs.Bounds = new Rectangle(-10000, -10000, 1, 1);
         _tabStrip.Bounds = new Rectangle(
             0, 0, stripWidth, stripHeight);
-        _tabStrip.BringToFront();
         PlaceCluster(hostWidth, stripHeight);
+        // Strip frontmost over terminal host; cluster
+        // buttons sit right of stripWidth, never under it.
+        _tabStrip.BringToFront();
         // Terminal keeps the full host width, cluster column
         // included, below however many tab rows there are.
         _terminalHost.Bounds = new Rectangle(
